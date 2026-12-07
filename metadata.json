@@ -1,0 +1,6 @@
+{
+  "name": "SchoolHub",
+  "description": "All-in-one multi-tenant school management SaaS platform for private nursery, primary, and secondary schools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

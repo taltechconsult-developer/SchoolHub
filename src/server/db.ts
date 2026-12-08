@@ -18,6 +18,7 @@ import {
   DEFAULT_NOTIFICATION_PREFS,
   DEFAULT_REPORT_TEMPLATE,
   ensureStandardClassesForSchool,
+  ensureStandardSubjectsForSchool,
   type SchoolHubDatabase,
 } from './seed.ts';
 
@@ -26,7 +27,8 @@ const DB_PATH = path.join(DATA_DIR, 'schoolhub-db.json');
 
 let cachedDb: SchoolHubDatabase | null = null;
 
-function normalizeDb(db: SchoolHubDatabase): SchoolHubDatabase {
+function normalizeDb(db: SchoolHubDatabase): { db: SchoolHubDatabase; changed: boolean } {
+  let changed = false;
   db.customRoles = Array.isArray(db.customRoles) ? db.customRoles : [];
   db.accountTransfers = Array.isArray(db.accountTransfers) ? db.accountTransfers : [];
   db.bankReconciliations = Array.isArray(db.bankReconciliations) ? db.bankReconciliations : [];
@@ -34,24 +36,50 @@ function normalizeDb(db: SchoolHubDatabase): SchoolHubDatabase {
   db.subscriptionPayments = Array.isArray(db.subscriptionPayments) ? db.subscriptionPayments : [];
 
   for (const s of db.schools) {
-    if (!s.roundingRule) s.roundingRule = 'one_decimal';
-    if (typeof s.promotionMinAverage !== 'number') s.promotionMinAverage = 50;
-    if (typeof s.promotionMinAttendancePct !== 'number') s.promotionMinAttendancePct = 75;
-    if (!s.reportTemplate) s.reportTemplate = { ...DEFAULT_REPORT_TEMPLATE };
-    if (!s.notificationPreferences) s.notificationPreferences = { ...DEFAULT_NOTIFICATION_PREFS };
+    if (!s.roundingRule) {
+      s.roundingRule = 'one_decimal';
+      changed = true;
+    }
+    if (typeof s.promotionMinAverage !== 'number') {
+      s.promotionMinAverage = 50;
+      changed = true;
+    }
+    if (typeof s.promotionMinAttendancePct !== 'number') {
+      s.promotionMinAttendancePct = 75;
+      changed = true;
+    }
+    if (!s.reportTemplate) {
+      s.reportTemplate = { ...DEFAULT_REPORT_TEMPLATE };
+      changed = true;
+    } else if (!s.reportTemplate.accentColor) {
+      s.reportTemplate.accentColor = 'emerald';
+      changed = true;
+    }
+    if (!s.notificationPreferences) {
+      s.notificationPreferences = { ...DEFAULT_NOTIFICATION_PREFS };
+      changed = true;
+    }
     if (!Array.isArray(s.incomeCategories) || s.incomeCategories.length === 0) {
       s.incomeCategories = [...DEFAULT_INCOME_CATEGORIES];
+      changed = true;
     }
     if (!Array.isArray(s.expenseCategories) || s.expenseCategories.length === 0) {
       s.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
+      changed = true;
     }
     const hasRoles = db.customRoles.some((r) => r.schoolId === s.id);
     if (!hasRoles) {
       db.customRoles.push(...createDefaultCustomRolesForSchool(s.id));
+      changed = true;
     }
-    ensureStandardClassesForSchool(db, s.id);
+    if (ensureStandardClassesForSchool(db, s.id)) {
+      changed = true;
+    }
+    if (ensureStandardSubjectsForSchool(db, s.id)) {
+      changed = true;
+    }
   }
-  return db;
+  return { db, changed };
 }
 
 export function getDb(): SchoolHubDatabase {
@@ -60,9 +88,9 @@ export function getDb(): SchoolHubDatabase {
     if (fs.existsSync(DB_PATH)) {
       const raw = fs.readFileSync(DB_PATH, 'utf8');
       const parsed = JSON.parse(raw) as SchoolHubDatabase;
-      const beforeClassCount = Array.isArray(parsed.classes) ? parsed.classes.length : 0;
-      cachedDb = normalizeDb(parsed);
-      if (cachedDb.classes.length !== beforeClassCount) {
+      const result = normalizeDb(parsed);
+      cachedDb = result.db;
+      if (result.changed) {
         saveDb(cachedDb);
       }
       return cachedDb;
@@ -70,13 +98,13 @@ export function getDb(): SchoolHubDatabase {
   } catch (err) {
     console.error('Failed to load database file, initializing fresh store:', err);
   }
-  cachedDb = normalizeDb(createInitialDatabase());
+  cachedDb = normalizeDb(createInitialDatabase()).db;
   saveDb(cachedDb);
   return cachedDb;
 }
 
 export function saveDb(db: SchoolHubDatabase): void {
-  cachedDb = normalizeDb(db);
+  cachedDb = normalizeDb(db).db;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });

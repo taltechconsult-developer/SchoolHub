@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -56,12 +56,12 @@ function formatAxisNaira(val: number): string {
 }
 
 export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh }) => {
-  const incomes = data.incomeTransactions ?? [];
-  const expenses = data.expenseTransactions ?? [];
-  const accounts = data.cashAccounts ?? [];
-  const transfers = data.accountTransfers ?? [];
-  const reconciliations = data.bankReconciliations ?? [];
-  const invoices = data.invoices ?? [];
+  const incomes = useMemo(() => data.incomeTransactions ?? [], [data.incomeTransactions]);
+  const expenses = useMemo(() => data.expenseTransactions ?? [], [data.expenseTransactions]);
+  const accounts = useMemo(() => data.cashAccounts ?? [], [data.cashAccounts]);
+  const transfers = useMemo(() => data.accountTransfers ?? [], [data.accountTransfers]);
+  const reconciliations = useMemo(() => data.bankReconciliations ?? [], [data.bankReconciliations]);
+  const invoices = useMemo(() => data.invoices ?? [], [data.invoices]);
   const canWrite = canUser(data.user, 'finance:write');
 
   const incomeCategories =
@@ -74,7 +74,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
       : DEFAULT_EXPENSE_CATEGORIES;
 
   const [tab, setTab] = useState<'overview' | 'income' | 'expenses' | 'accounts' | 'reports'>('overview');
-  const [period, setPeriod] = useState<'all' | 'annual' | 'month' | 'week' | 'today'>('all');
+  const [period, setPeriod] = useState<'all' | 'annual' | 'term' | 'month' | 'week' | 'today'>('all');
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
   const [txSearch, setTxSearch] = useState('');
   const [catFilter, setCatFilter] = useState('ALL');
@@ -86,6 +86,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
   const [showReconcileModal, setShowReconcileModal] = useState(false);
   const [reverseIncomeId, setReverseIncomeId] = useState<string | null>(null);
   const [reverseIncomeReason, setReverseIncomeReason] = useState('');
+  const [confirmReverseExpenseId, setConfirmReverseExpenseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [incForm, setIncForm] = useState({
@@ -137,14 +138,47 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
     notes: '',
   });
 
+  useEffect(() => {
+    if (accounts.length === 0) return;
+    setIncForm((prev) =>
+      prev.cashAccountId && accounts.some((a) => a.id === prev.cashAccountId)
+        ? prev
+        : { ...prev, cashAccountId: accounts[0].id }
+    );
+    setExpForm((prev) =>
+      prev.cashAccountId && accounts.some((a) => a.id === prev.cashAccountId)
+        ? prev
+        : { ...prev, cashAccountId: accounts[0].id }
+    );
+    setTrfForm((prev) => {
+      const nextFrom =
+        prev.fromAccountId && accounts.some((a) => a.id === prev.fromAccountId)
+          ? prev.fromAccountId
+          : accounts[0].id;
+      const nextTo =
+        prev.toAccountId && accounts.some((a) => a.id === prev.toAccountId)
+          ? prev.toAccountId
+          : accounts[1]?.id || accounts[0].id;
+      return prev.fromAccountId === nextFrom && prev.toAccountId === nextTo
+        ? prev
+        : { ...prev, fromAccountId: nextFrom, toAccountId: nextTo };
+    });
+    setRecForm((prev) =>
+      prev.cashAccountId && accounts.some((a) => a.id === prev.cashAccountId)
+        ? prev
+        : { ...prev, cashAccountId: accounts[0].id }
+    );
+  }, [accounts]);
+
   const filterByPeriod = (dateStr: string) => {
     if (period === 'all') return true;
     const txDate = new Date(dateStr);
-    const refNow = new Date('2026-12-07');
+    const refNow = new Date();
     const diffDays = Math.abs((refNow.getTime() - txDate.getTime()) / (1000 * 60 * 60 * 24));
     if (period === 'today') return diffDays <= 1;
     if (period === 'week') return diffDays <= 7;
     if (period === 'month') return diffDays <= 31;
+    if (period === 'term') return diffDays <= 95;
     return diffDays <= 365;
   };
 
@@ -209,30 +243,29 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
   const totalReceivables = invoices.reduce((s, i) => s + i.balanceNgn, 0);
 
   const monthlySeries = useMemo(() => {
-    const months = ['2026-09', '2026-10', '2026-11', '2026-12'];
-    const labels: Record<string, string> = {
-      '2026-09': 'Sep 2026',
-      '2026-10': 'Oct 2026',
-      '2026-11': 'Nov 2026',
-      '2026-12': 'Dec 2026',
-    };
-    const shortLabels: Record<string, string> = {
-      '2026-09': 'Sep',
-      '2026-10': 'Oct',
-      '2026-11': 'Nov',
-      '2026-12': 'Dec',
-    };
-    return months.map((m) => {
+    const now = new Date();
+    const shortFmt = new Intl.DateTimeFormat('en-US', { month: 'short' });
+    const fullFmt = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
+    const slots = [-3, -2, -1, 0].map((offset) => {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      return {
+        key,
+        label: shortFmt.format(d),
+        fullLabel: fullFmt.format(d),
+      };
+    });
+    return slots.map((slot) => {
       const inc = incomes
-        .filter((i) => i.date.startsWith(m))
+        .filter((i) => i.date.startsWith(slot.key))
         .reduce((s, i) => s + i.amountNgn, 0);
       const exp = expenses
-        .filter((e) => e.approvalStatus !== 'Reversed' && e.date.startsWith(m))
+        .filter((e) => e.approvalStatus !== 'Reversed' && e.date.startsWith(slot.key))
         .reduce((s, e) => s + e.amountNgn, 0);
       return {
-        key: m,
-        label: shortLabels[m],
-        fullLabel: labels[m],
+        key: slot.key,
+        label: slot.label,
+        fullLabel: slot.fullLabel,
         income: inc,
         expense: exp,
       };
@@ -337,12 +370,17 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
   };
 
   const handleExpenseStatus = async (id: string, approvalStatus: 'Approved' | 'Reversed') => {
-    await apiRequest(`/api/finance/expenses/${id}/status`, {
-      method: 'PATCH',
-      token,
-      body: { approvalStatus },
-    });
-    await onRefresh();
+    setError(null);
+    try {
+      await apiRequest(`/api/finance/expenses/${id}/status`, {
+        method: 'PATCH',
+        token,
+        body: { approvalStatus },
+      });
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update expense status.');
+    }
   };
 
   const handleAddAccount = async (e: React.FormEvent) => {
@@ -442,10 +480,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
             onChange={(e) => setPeriod(e.target.value as typeof period)}
             className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0F4C46]/25 focus:border-[#0F4C46]"
           >
-            <option value="all">Full Term Ledger</option>
-            <option value="annual">Last 365 Days</option>
-            <option value="month">Last 30 Days</option>
-            <option value="week">Last 7 Days</option>
+            <option value="all">Full Ledger</option>
+            <option value="annual">Annual (365 Days)</option>
+            <option value="term">Termly (Current Term / 90d)</option>
+            <option value="month">Monthly (30 Days)</option>
+            <option value="week">Weekly (7 Days)</option>
             <option value="today">Daily (Today)</option>
           </select>
           {canWrite && (
@@ -903,12 +942,32 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
                           </button>
                         )}
                         {e.approvalStatus !== 'Reversed' && (
-                          <button
-                            onClick={() => handleExpenseStatus(e.id, 'Reversed')}
-                            className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded cursor-pointer"
-                          >
-                            Reverse
-                          </button>
+                          confirmReverseExpenseId === e.id ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={async () => {
+                                  await handleExpenseStatus(e.id, 'Reversed');
+                                  setConfirmReverseExpenseId(null);
+                                }}
+                                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded cursor-pointer transition-colors duration-100"
+                              >
+                                Confirm Reverse
+                              </button>
+                              <button
+                                onClick={() => setConfirmReverseExpenseId(null)}
+                                className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmReverseExpenseId(e.id)}
+                              className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded cursor-pointer transition-colors duration-100"
+                            >
+                              Reverse
+                            </button>
+                          )
                         )}
                       </td>
                     )}
@@ -1198,8 +1257,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Income Modal */}
       {showIncomeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Record School Income</h2>
               <button
@@ -1303,8 +1362,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Reverse Income Modal */}
       {reverseIncomeId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Reverse Income Entry</h2>
               <button
@@ -1342,8 +1401,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Expense Modal */}
       {showExpenseModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Record Operational Expense</h2>
               <button
@@ -1445,8 +1504,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Add Account Modal */}
       {showAccountModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Add Cash or Bank Account</h2>
               <button
@@ -1523,8 +1582,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Inter-Account Transfer Modal */}
       {showTransferModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Inter-Account Transfer</h2>
               <button onClick={() => setShowTransferModal(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -1598,8 +1657,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ token, data, onRefresh
 
       {/* Bank Reconciliation Modal */}
       {showReconcileModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Log Bank / Cash Reconciliation</h2>
               <button onClick={() => setShowReconcileModal(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -1672,12 +1731,12 @@ interface FeesViewProps {
 
 export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) => {
   const school = data.school!;
-  const invoices = data.invoices ?? [];
-  const payments = data.payments ?? [];
-  const feeStructures = data.feeStructures ?? [];
-  const students = data.students ?? [];
-  const classes = data.classes ?? [];
-  const accounts = data.cashAccounts ?? [];
+  const invoices = useMemo(() => data.invoices ?? [], [data.invoices]);
+  const payments = useMemo(() => data.payments ?? [], [data.payments]);
+  const feeStructures = useMemo(() => data.feeStructures ?? [], [data.feeStructures]);
+  const students = useMemo(() => data.students ?? [], [data.students]);
+  const classes = useMemo(() => data.classes ?? [], [data.classes]);
+  const accounts = useMemo(() => data.cashAccounts ?? [], [data.cashAccounts]);
   const currentSession = (data.sessions ?? []).find((s) => s.isCurrent) || (data.sessions ?? [])[0];
   const currentTerm = (data.terms ?? []).find((t) => t.isCurrent) || (data.terms ?? [])[0];
   const canManage = canUser(data.user, 'fees:manage');
@@ -1722,6 +1781,26 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
     amountNgn: '',
     optional: false,
   });
+
+  useEffect(() => {
+    if (students.length > 0) {
+      setInvForm((prev) =>
+        prev.studentId && students.some((s) => s.id === prev.studentId)
+          ? prev
+          : { ...prev, studentId: students[0].id }
+      );
+    }
+  }, [students]);
+
+  useEffect(() => {
+    if (accounts.length > 0) {
+      setPayForm((prev) =>
+        prev.cashAccountId && accounts.some((a) => a.id === prev.cashAccountId)
+          ? prev
+          : { ...prev, cashAccountId: accounts[0].id }
+      );
+    }
+  }, [accounts]);
 
   const filteredInvoices = invoices.filter(
     (inv) => statusFilter === 'ALL' || inv.status === statusFilter
@@ -2194,8 +2273,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* Record / Gateway Verify Payment Modal */}
       {payInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl space-y-4 modal-panel-fast">
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-lg font-bold text-slate-950">Collect or Verify Fee Payment</h2>
@@ -2300,8 +2379,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* Printable Official Digital Payment Receipt Modal */}
       {receiptModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl print-sheet">
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto modal-backdrop-fast print-modal-overlay">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl print-sheet modal-panel-fast">
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div>
                 <p className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C46] font-semibold">
@@ -2376,8 +2455,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* Controlled Payment Reversal Modal */}
       {reverseTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">
                 Reverse Payment {reverseTarget.receiptNo}
@@ -2424,8 +2503,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* Bulk Generate Class Invoices Modal */}
       {showBulkInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Bulk Generate Term Invoices</h2>
               <button onClick={() => setShowBulkInvoice(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -2483,8 +2562,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* New Invoice Modal */}
       {showNewInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Issue Student Invoice</h2>
               <button
@@ -2559,8 +2638,8 @@ export const FeesView: React.FC<FeesViewProps> = ({ token, data, onRefresh }) =>
 
       {/* New Fee Structure Modal */}
       {showNewFee && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Add Fee Structure Item</h2>
               <button

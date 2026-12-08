@@ -45,6 +45,7 @@ import {
   DEFAULT_NOTIFICATION_PREFS,
   DEFAULT_REPORT_TEMPLATE,
   ensureStandardClassesForSchool,
+  ensureStandardSubjectsForSchool,
 } from './src/server/seed.ts';
 
 interface AuthRequest extends Request {
@@ -550,8 +551,6 @@ async function startServer() {
     // Bootstrap baseline academic session, term, departments, full Creche-to-SSS 3 classes, subjects, cash account
     const sesId = makeId('ses');
     const trmId = makeId('trm');
-    const subMath = makeId('sub');
-    const subEng = makeId('sub');
     const accId = makeId('acc');
 
     db.schools.push(newSchool);
@@ -568,17 +567,7 @@ async function startServer() {
       scoreDeadline: '2026-12-18',
     });
     ensureStandardClassesForSchool(db, schoolId, adminId);
-    const seededClassIds = db.classes
-      .filter((c) => c.schoolId === schoolId)
-      .map((c) => c.id);
-    const coreDepId =
-      db.departments.find((d) => d.schoolId === schoolId && d.name === 'Junior Secondary')?.id ||
-      db.departments.find((d) => d.schoolId === schoolId)?.id ||
-      '';
-    db.subjects.push(
-      { id: subMath, schoolId, name: 'Mathematics', code: 'MTH', departmentId: coreDepId, compulsory: true, classIds: seededClassIds },
-      { id: subEng, schoolId, name: 'English Language', code: 'ENG', departmentId: coreDepId, compulsory: true, classIds: seededClassIds }
-    );
+    ensureStandardSubjectsForSchool(db, schoolId);
     db.cashAccounts.push({
       id: accId,
       schoolId,
@@ -1845,8 +1834,8 @@ async function startServer() {
         return;
       }
 
-      // Enforce teacher assignment restriction
-      if (user.role === 'teacher') {
+      // Enforce teacher assignment restriction (unless granted broad review scope)
+      if (user.role === 'teacher' && !hasPermission(user, 'scores:review')) {
         const assigned = db.teacherAssignments.some(
           (a) =>
             a.schoolId === schoolId &&
@@ -1878,19 +1867,42 @@ async function startServer() {
         return;
       }
 
-      // Validate no student has a published report card
-      for (const row of rows) {
-        if (hasPublishedReportCardForStudent(db, schoolId, row.studentId, sessionId, termId)) {
-          res.status(409).json({
-            error: 'One or more students already have a published, immutable report card for this term.',
-          });
-          return;
-        }
-      }
-
-      // Validate score ranges against school assessmentConfig
+      // Validate score ranges against school assessmentConfig & preserve any individually published students
       const sanitizedRows = [];
       for (const row of rows) {
+        const stuId = String(row.studentId);
+        const isStuPublished = hasPublishedReportCardForStudent(db, schoolId, stuId, sessionId, termId);
+        const existingRow = submission?.rows.find((r) => r.studentId === stuId);
+
+        if (isStuPublished) {
+          const incomingComment = String(row.teacherComment || '').trim();
+          const hasChangedScore = school.assessmentConfig.some((comp) => {
+            const incomingVal = Number(row.scores?.[comp.id] ?? 0);
+            const prevVal = existingRow ? Number(existingRow.scores?.[comp.id] ?? 0) : 0;
+            return Math.abs(incomingVal - prevVal) > 0.001;
+          });
+          const hasChangedComment = existingRow
+            ? incomingComment !== String(existingRow.teacherComment || '').trim()
+            : incomingComment.length > 0;
+
+          if (hasChangedScore || hasChangedComment) {
+            const stuName = db.students.find((s) => s.id === stuId)?.fullName || stuId;
+            res.status(409).json({
+              error: `${stuName} already has a published, immutable report card for this term. Reopen their report under audit control before modifying scores.`,
+            });
+            return;
+          }
+          if (existingRow) {
+            sanitizedRows.push({
+              studentId: stuId,
+              scores: { ...existingRow.scores },
+              total: existingRow.total,
+              teacherComment: existingRow.teacherComment || '',
+            });
+          }
+          continue;
+        }
+
         const cleanScores: Record<string, number> = {};
         let total = 0;
         for (const comp of school.assessmentConfig) {
@@ -1901,13 +1913,13 @@ async function startServer() {
             });
             return;
           }
-          cleanScores[comp.id] = val;
-          total += val;
+          cleanScores[comp.id] = Number(val.toFixed(2));
+          total += cleanScores[comp.id];
         }
         sanitizedRows.push({
-          studentId: String(row.studentId),
+          studentId: stuId,
           scores: cleanScores,
-          total,
+          total: Number(total.toFixed(1)),
           teacherComment: String(row.teacherComment || '').trim(),
         });
       }
@@ -2327,7 +2339,7 @@ async function startServer() {
       const db = getDb();
       const schoolId = req.authUser!.schoolId!;
       const book = db.books.find((b) => b.id === req.params.id);
-      if (!book) {
+      if (!book || (book.scope === 'School' && book.schoolId !== schoolId)) {
         res.status(404).json({ error: 'Resource not found.' });
         return;
       }
@@ -3409,8 +3421,17 @@ async function startServer() {
       if (website !== undefined) school.website = String(website).trim() || undefined;
       if (logoUrl !== undefined) school.logoUrl = String(logoUrl).trim() || undefined;
       if (reportTemplate && typeof reportTemplate === 'object') {
+        const allowedLayouts = ['classic', 'modern', 'royal', 'minimal'] as const;
+        const allowedAccents = ['emerald', 'navy', 'burgundy', 'slate'] as const;
+        const layout = allowedLayouts.includes(reportTemplate.layout)
+          ? reportTemplate.layout
+          : 'classic';
+        const accentColor = allowedAccents.includes(reportTemplate.accentColor)
+          ? reportTemplate.accentColor
+          : 'emerald';
         school.reportTemplate = {
-          layout: reportTemplate.layout === 'modern' ? 'modern' : 'classic',
+          layout,
+          accentColor,
           showClassAverage: Boolean(reportTemplate.showClassAverage),
           showTeacherComments: Boolean(reportTemplate.showTeacherComments),
           showAttendanceSummary: Boolean(reportTemplate.showAttendanceSummary),

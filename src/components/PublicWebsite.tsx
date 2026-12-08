@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
   Building2,
   Check,
   CheckCircle2,
-  FileCheck2,
   FileSpreadsheet,
   Landmark,
   Lock,
@@ -16,8 +15,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { apiRequest } from '../lib/api';
-
-const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+import { DRAWER_TRANSITION, FAST_EASE, PAGE_ENTER_TRANSITION, PANEL_SWITCH_TRANSITION, PILL_SLIDE_TRANSITION } from '../lib/motion';
 
 export type PublicPage =
   | 'home'
@@ -38,6 +36,36 @@ interface PublicWebsiteProps {
 
 type PreviewTab = 'principal' | 'teacher' | 'report' | 'bursar';
 
+const HERO_SLIDES = [
+  {
+    src: '/src/assets/images/hero_digital_school_1796726275463.jpg',
+    alt: 'Private secondary school students and educator reviewing digital analytics in modern school library',
+    eyebrow: 'Academic Governance Hub',
+    title: 'Real-Time Score Oversight & Digital Learning',
+    caption: 'Live CA & Exam entry across Creche to SSS 3 · Instant A4 PDF transcripts',
+    statLabel: 'Result Workflow',
+    statValue: '4-Stage Verified Lock',
+  },
+  {
+    src: '/src/assets/images/hero_school_campus_1796672958612.jpg',
+    alt: 'Private secondary school campus courtyard in Lagos',
+    eyebrow: 'Verified Pilot Institution',
+    title: 'Oakridge Royal Academy, Lekki Phase 1',
+    caption: '100% Digital Report Cards, Admissions & Reconciled Naira Bursary',
+    statLabel: 'Bank Reconciliation',
+    statValue: '₦0 Ledger Variance',
+  },
+  {
+    src: '/src/assets/images/classroom_teacher_session_1796672959338.jpg',
+    alt: 'Secondary school teacher guiding students through mathematics lesson in classroom',
+    eyebrow: 'Structured Classroom Delivery',
+    title: 'Science, Arts & Commercial Streams',
+    caption: 'Subject-level teacher approvals, class attendance, and guardian portal sync',
+    statLabel: 'School Coverage',
+    statValue: 'Creche → SSS 3',
+  },
+] as const;
+
 export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   page,
   onNavigate,
@@ -46,8 +74,19 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
 }) => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('principal');
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [failedSlides, setFailedSlides] = useState<Record<number, boolean>>({});
   const [classroomImgFailed, setClassroomImgFailed] = useState(false);
+
+  useEffect(() => {
+    if (page !== 'home' || heroPaused) return;
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4800);
+    return () => window.clearInterval(timer);
+  }, [page, heroPaused]);
+
   const [contactForm, setContactForm] = useState({
     name: '',
     email: '',
@@ -140,7 +179,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 {page === id && (
                   <motion.span
                     layoutId="public-nav-indicator"
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    transition={PILL_SLIDE_TRANSITION}
                     className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-[#0F4C46] rounded-full"
                   />
                 )}
@@ -164,7 +203,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </button>
             <button
               onClick={() => onOpenRegister('Professional')}
-              className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] active:scale-[0.98] shadow-xs transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] active:scale-[0.985] shadow-xs transition-[transform,background-color] duration-100 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="sm:hidden">Register</span>
               <span className="hidden sm:inline">Register Your School</span>
@@ -175,10 +214,11 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         <AnimatePresence>
           {mobileNavOpen && (
             <motion.div
-              initial={{ opacity: 0, y: -6 }}
+              key="mobile-public-nav"
+              initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: EASE_OUT }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={DRAWER_TRANSITION}
               className="md:hidden border-t border-slate-200 bg-white px-6 py-4 space-y-2"
             >
               {(
@@ -210,26 +250,24 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
       </header>
 
       <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={page}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: EASE_OUT }}
-          >
+        <motion.div
+          key={page}
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={PAGE_ENTER_TRANSITION}
+        >
         {(page === 'home' || page === 'features') && (
           <>
             {page === 'home' && (
               <section className="bg-white border-b border-slate-200/90">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-12 sm:pt-14 sm:pb-16 lg:pt-20 lg:pb-24">
-                  <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-                    <div className="lg:col-span-6 flex flex-col justify-between py-1 sm:py-2">
+                  <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                    <div className="md:col-span-6 flex flex-col justify-between py-1 sm:py-2">
                       <div>
-                        <p className="text-xs font-semibold tracking-wide uppercase text-[#0F4C46] mb-3 sm:mb-4">
+                        <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-3 sm:mb-4">
                           Institutional School Management &amp; Governance Platform
                         </p>
-                        <h1 className="text-3xl sm:text-4xl lg:text-[52px] font-bold tracking-[-0.03em] text-slate-950 leading-[1.1] lg:leading-[1.08] [text-wrap:balance] mb-5 sm:mb-6">
+                        <h1 className="text-3xl sm:text-4xl lg:text-[50px] font-bold tracking-[-0.03em] text-slate-950 leading-[1.1] lg:leading-[1.08] [text-wrap:balance] mb-5 sm:mb-6">
                           One platform. Every school operation. Built for accountability.
                         </h1>
                         <p className="text-sm sm:text-base lg:text-lg text-slate-600 leading-relaxed max-w-xl mb-6 sm:mb-8">
@@ -241,56 +279,133 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 sm:gap-3.5">
                           <button
                             onClick={() => onOpenRegister('Professional')}
-                            className="group inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] active:scale-[0.98] shadow-sm transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                            className="group inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] active:scale-[0.985] shadow-sm transition-[transform,background-color] duration-100 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Register Your School
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-150" />
+                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-100" />
                           </button>
                           <button
                             onClick={onOpenLogin}
-                            className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 active:scale-[0.985] transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Explore Pilot Demo
                           </button>
                         </div>
                         <p className="text-xs text-slate-500">
-                          Instant isolated workspace · Role-based access for Principals, Teachers & Bursars
+                          Instant isolated workspace · Role-based access for Principals, Teachers &amp; Bursars
                         </p>
                       </div>
                     </div>
 
-                    <motion.div
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.24, ease: EASE_OUT }}
-                      className="lg:col-span-6"
-                    >
-                      <div className="relative h-64 sm:h-80 lg:h-full lg:min-h-[440px] rounded-2xl overflow-hidden border border-slate-200 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.14)] bg-slate-900">
-                        {heroImgFailed ? (
-                          <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#0B1320] via-[#0F4C46] to-slate-900 text-white">
-                            <Building2 className="w-10 h-10 text-teal-200 mb-3" />
-                            <p className="text-base font-bold font-display">Verified Campus Governance</p>
-                            <p className="text-xs text-slate-300 mt-1 max-w-xs">
-                              Multi-tenant academic records, approved report cards, and bursary reconciliation.
-                            </p>
+                    <div className="md:col-span-6">
+                      <div
+                        onMouseEnter={() => setHeroPaused(true)}
+                        onMouseLeave={() => setHeroPaused(false)}
+                        className="relative h-72 sm:h-96 md:h-full md:min-h-[420px] lg:min-h-[460px] rounded-2xl overflow-hidden border border-slate-200 shadow-[0_18px_44px_-14px_rgba(15,23,42,0.2)] bg-slate-900"
+                      >
+                        <AnimatePresence mode="wait">
+                          <motion.div
+                            key={heroSlideIdx}
+                            initial={{ opacity: 0, scale: 1.03 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.35, ease: FAST_EASE }}
+                            className="absolute inset-0"
+                          >
+                            {failedSlides[heroSlideIdx] ? (
+                              <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#0B1320] via-[#0F4C46] to-slate-900 text-white">
+                                <Building2 className="w-10 h-10 text-teal-200 mb-3" />
+                                <p className="text-base font-bold font-display">
+                                  {HERO_SLIDES[heroSlideIdx].title}
+                                </p>
+                                <p className="text-xs text-slate-300 mt-1 max-w-xs">
+                                  {HERO_SLIDES[heroSlideIdx].caption}
+                                </p>
+                              </div>
+                            ) : (
+                              <motion.img
+                                src={HERO_SLIDES[heroSlideIdx].src}
+                                alt={HERO_SLIDES[heroSlideIdx].alt}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedSlides((prev) => ({ ...prev, [heroSlideIdx]: true }))
+                                }
+                                initial={{ scale: 1 }}
+                                animate={{ scale: 1.05 }}
+                                transition={{ duration: 5.5, ease: 'linear' }}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </motion.div>
+                        </AnimatePresence>
+
+                        {/* Top-Right Animated Operational Highlight */}
+                        <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-10 pointer-events-none">
+                          <AnimatePresence mode="wait">
+                            <motion.div
+                              key={heroSlideIdx}
+                              initial={{ opacity: 0, y: -6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: 4 }}
+                              transition={{ duration: 0.22, ease: FAST_EASE }}
+                              className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl px-3.5 py-2.5 shadow-lg text-left"
+                            >
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                {HERO_SLIDES[heroSlideIdx].statLabel}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C46] shrink-0" />
+                                <span className="text-xs font-bold text-slate-950 whitespace-nowrap">
+                                  {HERO_SLIDES[heroSlideIdx].statValue}
+                                </span>
+                              </div>
+                            </motion.div>
+                          </AnimatePresence>
+                        </div>
+
+                        {/* Bottom Animated Caption & Slide Controls */}
+                        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-transparent p-4 sm:p-6 text-white">
+                          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                            <AnimatePresence mode="wait">
+                              <motion.div
+                                key={heroSlideIdx}
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -3 }}
+                                transition={{ duration: 0.2, ease: FAST_EASE }}
+                                className="min-w-0"
+                              >
+                                <p className="text-[11px] text-teal-200 font-semibold uppercase tracking-wider">
+                                  {HERO_SLIDES[heroSlideIdx].eyebrow}
+                                </p>
+                                <p className="text-sm sm:text-base font-bold text-white mt-0.5 leading-snug">
+                                  {HERO_SLIDES[heroSlideIdx].title}
+                                </p>
+                                <p className="text-xs text-slate-200/90 mt-0.5">
+                                  {HERO_SLIDES[heroSlideIdx].caption}
+                                </p>
+                              </motion.div>
+                            </AnimatePresence>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {HERO_SLIDES.map((slide, idx) => (
+                                <button
+                                  key={slide.src}
+                                  type="button"
+                                  aria-label={`Show highlight ${idx + 1}: ${slide.title}`}
+                                  onClick={() => setHeroSlideIdx(idx)}
+                                  className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
+                                    idx === heroSlideIdx
+                                      ? 'w-6 bg-teal-300'
+                                      : 'w-2 bg-white/45 hover:bg-white/75'
+                                  }`}
+                                />
+                              ))}
+                            </div>
                           </div>
-                        ) : (
-                          <img
-                            src="/src/assets/images/hero_school_campus_1796672958612.jpg"
-                            alt="Private secondary school campus courtyard in Lagos"
-                            referrerPolicy="no-referrer"
-                            onError={() => setHeroImgFailed(true)}
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-4 sm:p-6 text-white">
-                          <p className="text-xs text-teal-200 font-medium">Verified Pilot Institution</p>
-                          <p className="text-xs sm:text-sm font-semibold mt-0.5">
-                            Oakridge Royal Academy, Lekki Phase 1 · 100% Digital Report Cards & Bursary
-                          </p>
                         </div>
                       </div>
-                    </motion.div>
+                    </div>
                   </div>
 
                   {/* 4-Column Operational Assurances */}
@@ -329,7 +444,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-24">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8 sm:mb-10">
                   <div className="max-w-2xl">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[#0F4C46] mb-2">
+                    <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-2">
                       Role-Specific Workspaces
                     </p>
                     <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-slate-950 [text-wrap:balance]">
@@ -349,7 +464,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       <button
                         key={id}
                         onClick={() => setPreviewTab(id)}
-                        className={`relative px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer text-center ${
+                        className={`relative px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-colors duration-100 whitespace-nowrap shrink-0 cursor-pointer text-center ${
                           previewTab === id
                             ? 'text-slate-950'
                             : 'text-slate-600 hover:text-slate-900'
@@ -358,7 +473,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         {previewTab === id && (
                           <motion.span
                             layoutId="preview-tab-pill"
-                            transition={{ duration: 0.18, ease: EASE_OUT }}
+                            transition={PILL_SLIDE_TRANSITION}
                             className="absolute inset-0 bg-white rounded-md shadow-xs"
                           />
                         )}
@@ -384,14 +499,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     </button>
                   </div>
 
-                  <AnimatePresence mode="wait">
                   {previewTab === 'principal' && (
                     <motion.div
                       key="principal"
-                      initial={{ opacity: 0, y: 6 }}
+                      initial={{ opacity: 0, y: 2 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      transition={PANEL_SWITCH_TRANSITION}
                       className="p-5 sm:p-6 lg:p-8 grid lg:grid-cols-12 gap-6 lg:gap-8 items-center"
                     >
                       <div className="lg:col-span-5 space-y-4">
@@ -452,10 +565,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   {previewTab === 'teacher' && (
                     <motion.div
                       key="teacher"
-                      initial={{ opacity: 0, y: 6 }}
+                      initial={{ opacity: 0, y: 2 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      transition={PANEL_SWITCH_TRANSITION}
                       className="p-5 sm:p-6 lg:p-8 grid lg:grid-cols-12 gap-6 lg:gap-8 items-center"
                     >
                       <div className="lg:col-span-5 space-y-4">
@@ -512,10 +624,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   {previewTab === 'report' && (
                     <motion.div
                       key="report"
-                      initial={{ opacity: 0, y: 6 }}
+                      initial={{ opacity: 0, y: 2 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      transition={PANEL_SWITCH_TRANSITION}
                       className="p-5 sm:p-6 lg:p-8 grid lg:grid-cols-12 gap-6 lg:gap-8 items-center"
                     >
                       <div className="lg:col-span-5 space-y-4">
@@ -558,10 +669,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   {previewTab === 'bursar' && (
                     <motion.div
                       key="bursar"
-                      initial={{ opacity: 0, y: 6 }}
+                      initial={{ opacity: 0, y: 2 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      transition={PANEL_SWITCH_TRANSITION}
                       className="p-5 sm:p-6 lg:p-8 grid lg:grid-cols-12 gap-6 lg:gap-8 items-center"
                     >
                       <div className="lg:col-span-5 space-y-4">
@@ -602,7 +712,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       </div>
                     </motion.div>
                   )}
-                  </AnimatePresence>
                 </div>
               </section>
             )}
@@ -610,7 +719,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             {/* Core Capabilities Asymmetric Bento */}
             <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">
               <div className="max-w-2xl mb-10 sm:mb-12">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#0F4C46] mb-2">
+                <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-2">
                   Platform Architecture
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-slate-950 [text-wrap:balance] mb-3">
@@ -622,13 +731,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               </div>
 
               <div className="grid md:grid-cols-3 gap-5 sm:gap-6">
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="md:col-span-2 p-6 sm:p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200"
-                >
+                <div className="md:col-span-2 p-6 sm:p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                   <div>
                     <div className="flex items-center gap-2.5 text-[#0F4C46] mb-4">
                       <FileSpreadsheet className="w-5 h-5" />
@@ -648,15 +751,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     <span>·</span>
                     <span>Controlled Audited Reopen</span>
                   </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.2, delay: 0.05, ease: EASE_OUT }}
-                  className="p-8 bg-slate-950 text-white border border-slate-800 rounded-2xl flex flex-col justify-between hover:-translate-y-0.5 transition-all duration-200"
-                >
+                <div className="p-8 bg-slate-950 text-white border border-slate-800 rounded-2xl flex flex-col justify-between hover:-translate-y-0.5 transition-[transform,border-color] duration-100">
                   <div>
                     <div className="flex items-center gap-2.5 text-teal-300 mb-4">
                       <Landmark className="w-5 h-5" />
@@ -672,15 +769,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <div className="mt-6 pt-5 border-t border-slate-800 text-xs text-slate-400">
                     Controlled reversals & audit trails — never silent deletion.
                   </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.2, delay: 0.08, ease: EASE_OUT }}
-                  className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200"
-                >
+                <div className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                   <div className="flex items-center gap-2.5 text-[#0F4C46] mb-4">
                     <Users className="w-5 h-5" />
                     <span className="text-sm font-semibold">03. Student & Staff Registers</span>
@@ -691,15 +782,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <p className="text-sm text-slate-600 leading-relaxed">
                     Auto-generate admission IDs, manage guardian contacts, restrict medical notes, record daily attendance, and run bulk class promotions or CSV imports.
                   </p>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.2, delay: 0.11, ease: EASE_OUT }}
-                  className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200"
-                >
+                <div className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                   <div className="flex items-center gap-2.5 text-[#0F4C46] mb-4">
                     <BookOpen className="w-5 h-5" />
                     <span className="text-sm font-semibold">04. Dual E-Book Library</span>
@@ -710,15 +795,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <p className="text-sm text-slate-600 leading-relaxed">
                     Pair licensed NERDC-aligned texts with school-uploaded teaching packs, complete with an inline chapter reader, class filtering, and teacher bookmarks.
                   </p>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.2, delay: 0.14, ease: EASE_OUT }}
-                  className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200"
-                >
+                <div className="p-8 bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                   <div className="flex items-center gap-2.5 text-[#0F4C46] mb-4">
                     <Lock className="w-5 h-5" />
                     <span className="text-sm font-semibold">05. Multi-Tenant Isolation</span>
@@ -729,7 +808,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <p className="text-sm text-slate-600 leading-relaxed">
                     Every API request validates school membership and role permissions on the server. Teachers cannot view finances, and schools cannot access another school's records.
                   </p>
-                </motion.div>
+                </div>
               </div>
             </section>
           </>
@@ -739,7 +818,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
           <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-24">
             <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch mb-12 sm:mb-16">
               <div className="lg:col-span-6 flex flex-col justify-center">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#0F4C46] mb-3">
+                <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-3">
                   {page === 'about' ? 'About SchoolHub' : 'Operational Workflow'}
                 </p>
                 <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[-0.02em] text-slate-950 [text-wrap:balance] mb-5">
@@ -816,7 +895,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         {page === 'pricing' && (
           <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-24 space-y-12 sm:space-y-16">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#0F4C46] mb-2">
+              <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-2">
                 Transparent Subscriptions
               </p>
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[-0.02em] text-slate-950 [text-wrap:balance] mb-4">
@@ -828,7 +907,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </div>
 
             <div className="grid lg:grid-cols-3 gap-6">
-              <div className="p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-xs hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200">
+              <div className="p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-xs hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                 <div>
                   <p className="text-xs font-medium text-slate-500 mb-1">For early-stage primary & day schools</p>
                   <h2 className="text-2xl font-bold text-slate-950 mb-4">Starter Plan</h2>
@@ -856,13 +935,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 </div>
                 <button
                   onClick={() => onOpenRegister('Starter')}
-                  className="mt-8 w-full py-2.5 px-4 text-sm font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  className="mt-8 w-full py-2.5 px-4 text-sm font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer"
                 >
                   Start with Starter
                 </button>
               </div>
 
-              <div className="p-8 bg-slate-950 text-white border border-slate-800 rounded-2xl flex flex-col justify-between shadow-md hover:-translate-y-0.5 transition-all duration-200">
+              <div className="p-8 bg-slate-950 text-white border border-slate-800 rounded-2xl flex flex-col justify-between shadow-md hover:-translate-y-0.5 transition-[transform,border-color] duration-100">
                 <div>
                   <p className="text-xs font-medium text-teal-300 mb-1">For full-operations private schools</p>
                   <h2 className="text-2xl font-bold mb-4">Professional Plan</h2>
@@ -894,13 +973,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 </div>
                 <button
                   onClick={() => onOpenRegister('Professional')}
-                  className="mt-8 w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-teal-700 rounded-lg transition-colors cursor-pointer"
+                  className="mt-8 w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-teal-700 active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer"
                 >
                   Choose Professional
                 </button>
               </div>
 
-              <div className="p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-xs hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200">
+              <div className="p-8 bg-white border border-slate-200 rounded-2xl flex flex-col justify-between shadow-xs hover:-translate-y-0.5 hover:border-slate-300 transition-[transform,border-color,box-shadow] duration-100">
                 <div>
                   <p className="text-xs font-medium text-slate-500 mb-1">For school groups & multi-campus networks</p>
                   <h2 className="text-2xl font-bold text-slate-950 mb-4">Enterprise Plan</h2>
@@ -983,26 +1062,52 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         )}
 
         {page === 'contact' && (
-          <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 mb-3">
-              Contact SchoolHub Onboarding
-            </h1>
-            <p className="text-sm sm:text-base text-slate-600 mb-8">
-              Speak with our Lagos and Abuja implementation specialists regarding pilot onboarding, CSV record migration, or multi-campus agreements.
-            </p>
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+              <div className="lg:col-span-5 space-y-6">
+                <div>
+                  <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-2">
+                    Implementation &amp; Onboarding
+                  </p>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 [text-wrap:balance] mb-3">
+                    Contact SchoolHub Onboarding
+                  </h1>
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    Speak with our Lagos and Abuja implementation specialists regarding pilot onboarding, CSV record migration, or multi-campus agreements.
+                  </p>
+                </div>
 
-            {contactState.reference && (
-              <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-900">
-                Inquiry received (Reference <span className="font-mono font-semibold">{contactState.reference}</span>). Our onboarding team will respond within one business day.
+                <div className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4 text-sm shadow-xs">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500">Migration &amp; Onboarding</p>
+                    <p className="font-semibold text-slate-950 mt-0.5">
+                      Spreadsheet import for students, classes &amp; opening balances
+                    </p>
+                  </div>
+                  <div className="border-t border-slate-100 pt-4">
+                    <p className="text-xs font-semibold text-slate-500">Regional Desks</p>
+                    <p className="font-semibold text-slate-950 mt-0.5">Lagos · Abuja · Ibadan · Port Harcourt</p>
+                  </div>
+                  <div className="border-t border-slate-100 pt-4">
+                    <p className="text-xs font-semibold text-slate-500">Response Commitment</p>
+                    <p className="text-slate-700 mt-0.5">Within 1 business day for verified school inquiries.</p>
+                  </div>
+                </div>
               </div>
-            )}
-            {contactState.error && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
-                {contactState.error}
-              </div>
-            )}
 
-            <form onSubmit={handleContactSubmit} className="space-y-5 bg-white p-5 sm:p-8 border border-slate-200 rounded-2xl shadow-xs">
+              <div className="lg:col-span-7">
+                {contactState.reference && (
+                  <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-900">
+                    Inquiry received (Reference <span className="font-mono font-semibold">{contactState.reference}</span>). Our onboarding team will respond within one business day.
+                  </div>
+                )}
+                {contactState.error && (
+                  <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
+                    {contactState.error}
+                  </div>
+                )}
+
+                <form onSubmit={handleContactSubmit} className="space-y-5 bg-white p-5 sm:p-8 border border-slate-200 rounded-2xl shadow-xs">
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">Your Name</label>
@@ -1049,16 +1154,18 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               <button
                 disabled={contactState.submitting}
                 type="submit"
-                className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] rounded-lg hover:bg-[#0B3B36] active:scale-[0.985] transition-[transform,background-color] duration-100 cursor-pointer disabled:opacity-60"
               >
                 {contactState.submitting ? 'Sending...' : 'Send Inquiry'}
               </button>
             </form>
+              </div>
+            </div>
           </section>
         )}
 
         {page === 'privacy' && (
-          <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-6">
+          <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-6">
             <div className="flex items-center gap-2 text-[#0F4C46] text-sm font-semibold">
               <ShieldCheck className="w-4 h-4" />
               <span>Nigeria Data Protection Act (NDPA) Alignment</span>
@@ -1074,7 +1181,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         )}
 
         {page === 'terms' && (
-          <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-6">
+          <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-6">
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-950">Terms of Service</h1>
             <p className="text-sm text-slate-600 leading-relaxed">
               Registered schools certify that uploaded teaching resources and e-books are either school-authored, open educational resources, or properly licensed for classroom distribution. SchoolHub reserves the right to act on verified copyright notices.
@@ -1084,8 +1191,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </p>
           </section>
         )}
-          </motion.div>
-        </AnimatePresence>
+        </motion.div>
       </main>
 
       {/* Conversion Banner on Public Pages */}
@@ -1103,13 +1209,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             <div className="flex flex-wrap items-center gap-3 w-full md:w-auto shrink-0">
               <button
                 onClick={() => onOpenRegister('Professional')}
-                className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-teal-700 active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap text-center"
+                className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-teal-700 active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer whitespace-nowrap text-center"
               >
                 Register Your School
               </button>
               <button
                 onClick={onOpenLogin}
-                className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-slate-200 border border-slate-700 hover:bg-slate-900 active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap text-center"
+                className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-slate-200 border border-slate-700 hover:bg-slate-900 active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer whitespace-nowrap text-center"
               >
                 Explore Demo
               </button>

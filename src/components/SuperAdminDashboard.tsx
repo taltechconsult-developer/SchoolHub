@@ -22,6 +22,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
   const [tab, setTab] = useState<'schools' | 'payments' | 'support' | 'announcements' | 'audit'>('schools');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmSuspendSchoolId, setConfirmSuspendSchoolId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [annForm, setAnnForm] = useState<{
     title: string;
@@ -339,17 +340,44 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                             Approve
                           </button>
                         )}
-                        <button
-                          disabled={busyId === s.id}
-                          onClick={() =>
-                            handleSchoolUpdate(s.id, {
-                              status: s.status === 'Active' ? 'Suspended' : 'Active',
-                            })
-                          }
-                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer"
-                        >
-                          {s.status === 'Active' ? 'Suspend' : 'Reactivate'}
-                        </button>
+                        {s.status === 'Active' ? (
+                          confirmSuspendSchoolId === s.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                disabled={busyId === s.id}
+                                onClick={async () => {
+                                  await handleSchoolUpdate(s.id, { status: 'Suspended' });
+                                  setConfirmSuspendSchoolId(null);
+                                }}
+                                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer transition-colors duration-100"
+                              >
+                                Confirm Suspend
+                              </button>
+                              <button
+                                onClick={() => setConfirmSuspendSchoolId(null)}
+                                className="px-2 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              disabled={busyId === s.id}
+                              onClick={() => setConfirmSuspendSchoolId(s.id)}
+                              className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 rounded-md hover:bg-red-50 cursor-pointer transition-colors duration-100"
+                            >
+                              Suspend
+                            </button>
+                          )
+                        ) : (
+                          <button
+                            disabled={busyId === s.id}
+                            onClick={() => handleSchoolUpdate(s.id, { status: 'Active' })}
+                            className="px-2.5 py-1 text-xs font-semibold text-slate-700 border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer transition-colors duration-100"
+                          >
+                            Reactivate
+                          </button>
+                        )}
                         <button
                           onClick={() => {
                             setAuditModalSchool(s);
@@ -591,8 +619,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
       {/* Audited Support Inspection Modal */}
       {auditModalSchool && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2 text-amber-700 text-sm font-semibold">
                 <ShieldAlert className="w-4 h-4" />

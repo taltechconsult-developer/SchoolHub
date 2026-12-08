@@ -43,8 +43,12 @@ export interface GradeBoundary {
   remark: string;
 }
 
+export type ReportTemplateLayout = 'classic' | 'modern' | 'royal' | 'minimal';
+export type ReportTemplateAccent = 'emerald' | 'navy' | 'burgundy' | 'slate';
+
 export interface SchoolReportTemplate {
-  layout: 'classic' | 'modern';
+  layout: ReportTemplateLayout;
+  accentColor?: ReportTemplateAccent;
   showClassAverage: boolean;
   showTeacherComments: boolean;
   showAttendanceSummary: boolean;
@@ -155,6 +159,7 @@ export interface Subject {
   departmentId: string;
   compulsory: boolean;
   classIds: string[];
+  arms?: string[];
   archived?: boolean;
 }
 

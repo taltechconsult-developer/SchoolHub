@@ -86,6 +86,7 @@ export const DEFAULT_GRADE_SCALE: GradeBoundary[] = [
 
 export const DEFAULT_REPORT_TEMPLATE: SchoolReportTemplate = {
   layout: 'classic',
+  accentColor: 'emerald',
   showClassAverage: true,
   showTeacherComments: true,
   showAttendanceSummary: true,
@@ -173,9 +174,76 @@ const STANDARD_CLASS_BLUEPRINT: Array<{
   { name: 'JSS 1', slug: 'jss1', departmentName: 'Junior Secondary', arms: ['A'], capacity: 35 },
   { name: 'JSS 2', slug: 'jss2', departmentName: 'Junior Secondary', arms: ['A'], capacity: 35 },
   { name: 'JSS 3', slug: 'jss3', departmentName: 'Junior Secondary', arms: ['A'], capacity: 35 },
-  { name: 'SSS 1', slug: 'sss1', departmentName: 'Senior Secondary', arms: ['Science', 'Arts'], capacity: 35 },
-  { name: 'SSS 2', slug: 'sss2', departmentName: 'Senior Secondary', arms: ['Science', 'Arts'], capacity: 35 },
-  { name: 'SSS 3', slug: 'sss3', departmentName: 'Senior Secondary', arms: ['Science', 'Arts'], capacity: 35 },
+  { name: 'SSS 1', slug: 'sss1', departmentName: 'Senior Secondary', arms: ['Science', 'Arts', 'Commercial'], capacity: 35 },
+  { name: 'SSS 2', slug: 'sss2', departmentName: 'Senior Secondary', arms: ['Science', 'Arts', 'Commercial'], capacity: 35 },
+  { name: 'SSS 3', slug: 'sss3', departmentName: 'Senior Secondary', arms: ['Science', 'Arts', 'Commercial'], capacity: 35 },
+];
+
+const CRECHE_AND_NURSERY_CLASSES = ['Creche', 'Nursery 1', 'Nursery 2', 'KG 1', 'KG 2'];
+const NURSERY_KG_ONLY_CLASSES = ['Nursery 1', 'Nursery 2', 'KG 1', 'KG 2'];
+const PRIMARY_CLASSES = ['Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'];
+const JSS_CLASSES = ['JSS 1', 'JSS 2', 'JSS 3'];
+const SSS_CLASSES = ['SSS 1', 'SSS 2', 'SSS 3'];
+
+const STANDARD_SUBJECT_BLUEPRINT: Array<{
+  name: string;
+  code: string;
+  departmentName: 'Nursery' | 'Primary' | 'Junior Secondary' | 'Senior Secondary';
+  compulsory: boolean;
+  classNames: string[];
+  arms?: string[];
+}> = [
+  // Creche & Nursery Subjects
+  { name: 'Number Work (Early Numeracy)', code: 'NMW', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Letter Work & Phonics', code: 'LTW', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Rhymes, Songs & Storytelling', code: 'RHY', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Colouring & Creative Play', code: 'CCP', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Health Habits & Hygiene', code: 'HLH', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Social Habits & Manners', code: 'SOH', departmentName: 'Nursery', compulsory: true, classNames: CRECHE_AND_NURSERY_CLASSES },
+  { name: 'Basic Science & Discovery', code: 'BSD', departmentName: 'Nursery', compulsory: true, classNames: NURSERY_KG_ONLY_CLASSES },
+  { name: 'Handwriting & Motor Skills', code: 'HWT', departmentName: 'Nursery', compulsory: true, classNames: NURSERY_KG_ONLY_CLASSES },
+
+  // Shared Core Subjects across Primary, JSS & SSS
+  { name: 'Mathematics', code: 'MTH', departmentName: 'Senior Secondary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES, ...SSS_CLASSES] },
+  { name: 'English Language', code: 'ENG', departmentName: 'Junior Secondary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES, ...SSS_CLASSES] },
+  { name: 'Civic Education', code: 'CVC', departmentName: 'Junior Secondary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES, ...SSS_CLASSES] },
+  { name: 'Computer Studies / ICT', code: 'ICT', departmentName: 'Junior Secondary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES, ...SSS_CLASSES] },
+
+  // Primary & Junior Secondary Subjects
+  { name: 'Basic Science', code: 'BSC', departmentName: 'Junior Secondary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES] },
+  { name: 'Social Studies', code: 'SOS', departmentName: 'Primary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES] },
+  { name: 'Agricultural Science', code: 'AGR', departmentName: 'Primary', compulsory: false, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES, ...SSS_CLASSES] },
+  { name: 'Cultural & Creative Arts', code: 'CCA', departmentName: 'Primary', compulsory: true, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES] },
+  { name: 'Home Economics', code: 'HEC', departmentName: 'Primary', compulsory: false, classNames: [...PRIMARY_CLASSES, ...JSS_CLASSES] },
+  { name: 'Quantitative Reasoning', code: 'QNR', departmentName: 'Primary', compulsory: true, classNames: PRIMARY_CLASSES },
+  { name: 'Verbal Reasoning', code: 'VBR', departmentName: 'Primary', compulsory: true, classNames: PRIMARY_CLASSES },
+  { name: 'Religious & National Values', code: 'RNV', departmentName: 'Primary', compulsory: true, classNames: PRIMARY_CLASSES },
+
+  // JSS-Specific Subjects
+  { name: 'Basic Technology', code: 'BTC', departmentName: 'Junior Secondary', compulsory: true, classNames: JSS_CLASSES },
+  { name: 'Business Studies', code: 'BUS', departmentName: 'Junior Secondary', compulsory: true, classNames: JSS_CLASSES },
+  { name: 'Physical & Health Education', code: 'PHE', departmentName: 'Junior Secondary', compulsory: true, classNames: JSS_CLASSES },
+  { name: 'French Language', code: 'FRE', departmentName: 'Junior Secondary', compulsory: false, classNames: JSS_CLASSES },
+
+  // Senior Secondary — Science Arm
+  { name: 'Physics', code: 'PHY', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Science'] },
+  { name: 'Chemistry', code: 'CHM', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Science'] },
+  { name: 'Biology', code: 'BIO', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Science'] },
+  { name: 'Further Mathematics', code: 'FMT', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Science'] },
+
+  // Senior Secondary — Arts Arm
+  { name: 'Literature in English', code: 'LIT', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Arts'] },
+  { name: 'Government', code: 'GOV', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Arts', 'Commercial'] },
+  { name: 'History', code: 'HIS', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Arts'] },
+  { name: 'Christian Religious Studies', code: 'CRS', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Arts'] },
+  { name: 'Visual Arts', code: 'VSA', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Arts'] },
+
+  // Senior Secondary — Commercial Arm
+  { name: 'Financial Accounting', code: 'ACC', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Commercial'] },
+  { name: 'Commerce', code: 'COM', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Commercial'] },
+  { name: 'Economics', code: 'ECN', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Commercial', 'Arts', 'Science'] },
+  { name: 'Marketing', code: 'MKT', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Commercial'] },
+  { name: 'Office Practice & Bookkeeping', code: 'BKP', departmentName: 'Senior Secondary', compulsory: false, classNames: SSS_CLASSES, arms: ['Commercial'] },
 ];
 
 export function ensureStandardClassesForSchool(
@@ -211,18 +279,27 @@ export function ensureStandardClassesForSchool(
   };
 
   const existingSchoolClasses = db.classes.filter((c) => c.schoolId === schoolId);
-  const existingKeys = new Set(
-    existingSchoolClasses.map((c) => c.name.trim().toLowerCase().replace(/\s+/g, ''))
+  const existingByKey = new Map(
+    existingSchoolClasses.map((c) => [c.name.trim().toLowerCase().replace(/\s+/g, ''), c])
   );
 
   for (const tpl of STANDARD_CLASS_BLUEPRINT) {
     const key = tpl.name.trim().toLowerCase().replace(/\s+/g, '');
-    if (existingKeys.has(key)) continue;
+    const existingCls = existingByKey.get(key);
+    if (existingCls) {
+      for (const requiredArm of tpl.arms) {
+        if (!existingCls.arms.includes(requiredArm)) {
+          existingCls.arms.push(requiredArm);
+          changed = true;
+        }
+      }
+      continue;
+    }
 
     const depId = findOrCreateDepartment(tpl.departmentName);
     const baseId = `cls_${schoolId}_${tpl.slug}`;
     const clsId = db.classes.some((c) => c.id === baseId) ? `${baseId}_${Date.now()}` : baseId;
-    db.classes.push({
+    const created: SchoolClass = {
       id: clsId,
       schoolId,
       name: tpl.name,
@@ -230,8 +307,79 @@ export function ensureStandardClassesForSchool(
       arms: [...tpl.arms],
       capacity: tpl.capacity,
       classTeacherId: defaultTeacherId,
-    });
-    existingKeys.add(key);
+    };
+    db.classes.push(created);
+    existingByKey.set(key, created);
+    changed = true;
+  }
+
+  return changed;
+}
+
+export function ensureStandardSubjectsForSchool(
+  db: SchoolHubDatabase,
+  schoolId: string
+): boolean {
+  let changed = false;
+  const schoolClasses = db.classes.filter((c) => c.schoolId === schoolId && !c.archived);
+  const classIdByKey = new Map(
+    schoolClasses.map((c) => [c.name.trim().toLowerCase().replace(/\s+/g, ''), c.id])
+  );
+  const schoolDepartments = db.departments.filter((d) => d.schoolId === schoolId);
+  const depIdByName = new Map(
+    schoolDepartments.map((d) => [d.name.trim().toLowerCase(), d.id])
+  );
+  const fallbackDepId = schoolDepartments[0]?.id || '';
+  const schoolSubjects = db.subjects.filter((s) => s.schoolId === schoolId);
+
+  for (const tpl of STANDARD_SUBJECT_BLUEPRINT) {
+    const targetClassIds = tpl.classNames
+      .map((name) => classIdByKey.get(name.trim().toLowerCase().replace(/\s+/g, '')))
+      .filter((id): id is string => Boolean(id));
+    if (targetClassIds.length === 0) continue;
+
+    const existing = schoolSubjects.find(
+      (s) =>
+        s.name.trim().toLowerCase() === tpl.name.toLowerCase() ||
+        s.code.trim().toUpperCase() === tpl.code.toUpperCase()
+    );
+
+    if (existing) {
+      for (const cid of targetClassIds) {
+        if (!existing.classIds.includes(cid)) {
+          existing.classIds.push(cid);
+          changed = true;
+        }
+      }
+      if (tpl.arms && tpl.arms.length > 0 && (!existing.arms || existing.arms.length === 0)) {
+        const sssIdSet = new Set(
+          SSS_CLASSES.map((n) => classIdByKey.get(n.toLowerCase().replace(/\s+/g, ''))).filter(Boolean)
+        );
+        if (existing.classIds.every((id) => sssIdSet.has(id))) {
+          existing.arms = [...tpl.arms];
+          changed = true;
+        }
+      }
+      continue;
+    }
+
+    const depId = depIdByName.get(tpl.departmentName.toLowerCase()) || fallbackDepId;
+    const baseSubId = `sub_${schoolId}_${tpl.code.toLowerCase()}`;
+    const subId = db.subjects.some((s) => s.id === baseSubId)
+      ? `${baseSubId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+      : baseSubId;
+    const created: Subject = {
+      id: subId,
+      schoolId,
+      name: tpl.name,
+      code: tpl.code,
+      departmentId: depId,
+      compulsory: tpl.compulsory,
+      classIds: targetClassIds,
+      ...(tpl.arms ? { arms: [...tpl.arms] } : {}),
+    };
+    db.subjects.push(created);
+    schoolSubjects.push(created);
     changed = true;
   }
 
@@ -456,9 +604,9 @@ export function createInitialDatabase(): SchoolHubDatabase {
     { id: 'cls_ora_kg1', schoolId: 'sch_oakridge', name: 'KG 1', departmentId: 'dep_ora_nur', arms: ['Gold'], capacity: 25 },
     { id: 'cls_ora_pry5', schoolId: 'sch_oakridge', name: 'Primary 5', departmentId: 'dep_ora_pry', arms: ['A', 'B'], capacity: 30, classTeacherId: 'usr_ora_teacher2' },
     { id: 'cls_ora_jss1', schoolId: 'sch_oakridge', name: 'JSS 1', departmentId: 'dep_ora_jss', arms: ['A', 'B'], capacity: 35, classTeacherId: 'usr_ora_teacher1' },
-    { id: 'cls_ora_sss1', schoolId: 'sch_oakridge', name: 'SSS 1', departmentId: 'dep_ora_sss', arms: ['Science', 'Arts'], capacity: 35, classTeacherId: 'usr_ora_teacher1' },
+    { id: 'cls_ora_sss1', schoolId: 'sch_oakridge', name: 'SSS 1', departmentId: 'dep_ora_sss', arms: ['Science', 'Arts', 'Commercial'], capacity: 35, classTeacherId: 'usr_ora_teacher1' },
     { id: 'cls_chc_jss1', schoolId: 'sch_crescent', name: 'JSS 1', departmentId: 'dep_chc_jss', arms: ['Crescent'], capacity: 35, classTeacherId: 'usr_chc_principal' },
-    { id: 'cls_chc_sss1', schoolId: 'sch_crescent', name: 'SSS 1', departmentId: 'dep_chc_sss', arms: ['Science'], capacity: 30, classTeacherId: 'usr_chc_principal' },
+    { id: 'cls_chc_sss1', schoolId: 'sch_crescent', name: 'SSS 1', departmentId: 'dep_chc_sss', arms: ['Science', 'Arts', 'Commercial'], capacity: 30, classTeacherId: 'usr_chc_principal' },
   ];
 
   const subjects: Subject[] = [
@@ -1307,6 +1455,7 @@ export function createInitialDatabase(): SchoolHubDatabase {
 
   for (const sch of initialDb.schools) {
     ensureStandardClassesForSchool(initialDb, sch.id);
+    ensureStandardSubjectsForSchool(initialDb, sch.id);
   }
 
   return initialDb;

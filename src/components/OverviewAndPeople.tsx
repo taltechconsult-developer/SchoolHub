@@ -93,6 +93,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ data, onNa
   const pendingDrafts = submissions.filter((s) => s.status === 'Draft').length;
   const publishedReports = reportCards.filter((r) => r.status === 'Published').length;
   const approvedSubmissions = submissions.filter((s) => s.status === 'Approved').length;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayAttendance = (data.studentAttendance ?? []).filter((a) => a.date === todayIso);
+  const todayPresentCount = todayAttendance.filter(
+    (a) => a.status === 'Present' || a.status === 'Late'
+  ).length;
 
   const activeBanner = platformAnnouncements.find((a) => !dismissedAnnIds.includes(a.id));
 
@@ -137,12 +142,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ data, onNa
 
         <div className="flex flex-wrap gap-2.5">
           {user.role === 'teacher' && (
-            <button
-              onClick={() => onNavigate('reports')}
-              className="px-4 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg shadow-xs cursor-pointer transition-colors"
-            >
-              Enter / Submit Scores
-            </button>
+            <>
+              <button
+                onClick={() => onNavigate('elibrary')}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer transition-colors duration-100"
+              >
+                E-Library Resources
+              </button>
+              <button
+                onClick={() => onNavigate('reports')}
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg shadow-xs cursor-pointer transition-colors duration-100"
+              >
+                Enter / Submit Scores
+              </button>
+            </>
           )}
           {user.role === 'bursar' && (
             <button
@@ -262,7 +275,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ data, onNa
               {students.filter((s) => s.status === 'Active').length}
             </p>
             <p className="text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100">
-              {school?.subscriptionPlan === 'Starter'
+              {todayAttendance.length > 0
+                ? `${todayPresentCount}/${todayAttendance.length} marked present today`
+                : school?.subscriptionPlan === 'Starter'
                 ? `${students.filter((s) => s.status === 'Active').length} / 350 Starter capacity`
                 : `${classes.filter((c) => !c.archived).length} classes · ${staff.length} staff`}
             </p>
@@ -701,17 +716,23 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
   };
 
   const handleExportCsv = async () => {
-    const res = await fetch('/api/students/export', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const text = await res.text();
-    const blob = new Blob([text], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${data.school?.code || 'school'}-students.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setError(null);
+    try {
+      const res = await fetch('/api/students/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Unable to export student directory CSV.');
+      const text = await res.text();
+      const blob = new Blob([text], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${data.school?.code || 'school'}-students.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to export student directory CSV.');
+    }
   };
 
   return (
@@ -743,7 +764,22 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
               </button>
               {selectedIds.length > 0 && (
                 <button
-                  onClick={() => setShowPromote(true)}
+                  onClick={() => {
+                    const validCls = classes.find((c) => c.id === promoteForm.targetClassId) || classes[0];
+                    const validSess =
+                      sessions.find((s) => s.id === promoteForm.targetSessionId) ||
+                      sessions.find((s) => s.isCurrent) ||
+                      sessions[0];
+                    setPromoteForm((prev) => ({
+                      targetClassId: validCls?.id || prev.targetClassId,
+                      targetArm:
+                        validCls && validCls.arms.includes(prev.targetArm)
+                          ? prev.targetArm
+                          : validCls?.arms[0] || 'A',
+                      targetSessionId: validSess?.id || prev.targetSessionId,
+                    }));
+                    setShowPromote(true);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Promote ({selectedIds.length})
@@ -921,8 +957,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
 
       {/* Add Student Modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Register New Student</h2>
               <button
@@ -1100,15 +1136,38 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
       )}
 
       {/* Bulk Promote Modal */}
-      {showPromote && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+      {showPromote && (() => {
+        const minAvg = data.school?.promotionMinAverage ?? 50;
+        const minAtt = data.school?.promotionMinAttendancePct ?? 75;
+        const flaggedForReview = selectedIds.filter((sid) => {
+          const stuCards = reportCards.filter((r) => r.studentId === sid);
+          const latestCard = stuCards[stuCards.length - 1];
+          const stuAtt = studentAttendance.filter((a) => a.studentId === sid);
+          const attRate =
+            stuAtt.length > 0
+              ? Math.round((stuAtt.filter((a) => a.status !== 'Absent').length / stuAtt.length) * 100)
+              : 100;
+          return (latestCard && latestCard.overallAverage < minAvg) || (stuAtt.length > 0 && attRate < minAtt);
+        });
+        return (
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <h2 className="text-lg font-bold text-slate-950 mb-2">
               Promote {selectedIds.length} Selected Students
             </h2>
-            <p className="text-xs text-slate-600 mb-4">
+            <p className="text-xs text-slate-600 mb-3">
               Historical academic report cards and prior term results remain preserved.
             </p>
+            <div className={`p-3 rounded-lg border text-xs mb-4 ${flaggedForReview.length > 0 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+              <p className="font-semibold">
+                Promotion Policy: Avg ≥ {minAvg}% · Attendance ≥ {minAtt}%
+              </p>
+              <p className="mt-0.5">
+                {flaggedForReview.length > 0
+                  ? `${flaggedForReview.length} of ${selectedIds.length} selected student(s) currently sit below policy thresholds.`
+                  : 'All selected students satisfy promotion criteria.'}
+              </p>
+            </div>
             <form onSubmit={handleBulkPromote} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Target Class</label>
@@ -1164,12 +1223,13 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* CSV Import Modal */}
       {showImport && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <h2 className="text-lg font-bold text-slate-950 mb-2">Bulk CSV Student Import</h2>
             <p className="text-xs text-slate-600 mb-3">
               Paste CSV rows (Full Name, Gender, Guardian Name, Guardian Phone, Address) to enroll into{' '}
@@ -1216,8 +1276,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({ token, data, onRefre
 
       {/* Student Detail & History Modal */}
       {detailStudent && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 sm:p-6 space-y-5 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 sm:p-6 space-y-5 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-center gap-3">
                 {detailStudent.photoUrl ? (
@@ -1600,6 +1660,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
   const [showAssign, setShowAssign] = useState(false);
   const [showNewRole, setShowNewRole] = useState(false);
   const [editRoleTarget, setEditRoleTarget] = useState<CustomRole | null>(null);
+  const [confirmSuspendStaffId, setConfirmSuspendStaffId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -1780,17 +1841,23 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
   };
 
   const handleExportStaffCsv = async () => {
-    const res = await fetch('/api/staff/export', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const text = await res.text();
-    const blob = new Blob([text], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${data.school?.code || 'school'}-staff.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setError(null);
+    try {
+      const res = await fetch('/api/staff/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Unable to export staff directory CSV.');
+      const text = await res.text();
+      const blob = new Blob([text], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${data.school?.code || 'school'}-staff.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to export staff directory CSV.');
+    }
   };
 
   const toggleStaffStatus = async (staffId: string, current: 'Active' | 'Suspended') => {
@@ -1827,7 +1894,24 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
           {canManage && (
             <>
               <button
-                onClick={() => setShowAssign(true)}
+                onClick={() => {
+                  const validCls = classes.find((c) => c.id === assignForm.classId) || classes[0];
+                  const validTeacher =
+                    staff.find((s) => s.id === assignForm.teacherId) ||
+                    staff.find((s) => s.role === 'teacher') ||
+                    staff[0];
+                  const validSubj = subjects.find((s) => s.id === assignForm.subjectId) || subjects[0];
+                  setAssignForm((prev) => ({
+                    teacherId: validTeacher?.id || prev.teacherId,
+                    classId: validCls?.id || prev.classId,
+                    arm:
+                      validCls && validCls.arms.includes(prev.arm)
+                        ? prev.arm
+                        : validCls?.arms[0] || 'A',
+                    subjectId: validSubj?.id || prev.subjectId,
+                  }));
+                  setShowAssign(true);
+                }}
                 className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
               >
                 Assign Teacher
@@ -1948,12 +2032,41 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
                             Edit / Perms
                           </button>
                           {member.id !== data.user.id && (
-                            <button
-                              onClick={() => toggleStaffStatus(member.id, member.status)}
-                              className="px-2.5 py-1 text-xs font-medium border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer"
-                            >
-                              {member.status === 'Active' ? 'Suspend' : 'Activate'}
-                            </button>
+                            member.status === 'Active' ? (
+                              confirmSuspendStaffId === member.id ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <button
+                                    onClick={async () => {
+                                      await toggleStaffStatus(member.id, member.status);
+                                      setConfirmSuspendStaffId(null);
+                                    }}
+                                    className="px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer transition-colors duration-100"
+                                  >
+                                    Confirm Suspend
+                                  </button>
+                                  <button
+                                    onClick={() => setConfirmSuspendStaffId(null)}
+                                    className="px-2 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => setConfirmSuspendStaffId(member.id)}
+                                  className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 rounded-md hover:bg-red-50 cursor-pointer transition-colors duration-100"
+                                >
+                                  Suspend
+                                </button>
+                              )
+                            ) : (
+                              <button
+                                onClick={() => toggleStaffStatus(member.id, member.status)}
+                                className="px-2.5 py-1 text-xs font-medium border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer transition-colors duration-100"
+                              >
+                                Activate
+                              </button>
+                            )
                           )}
                         </td>
                       )}
@@ -2089,8 +2202,8 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
 
       {/* Add Staff Modal */}
       {showAddStaff && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <h2 className="text-lg font-bold text-slate-950 mb-4">Add Staff Member</h2>
             <form onSubmit={handleCreateStaff} className="space-y-3.5">
               <div>
@@ -2207,8 +2320,8 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
 
       {/* Edit Staff & Granular Permissions Modal */}
       {editStaffTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Edit Staff: {editStaffTarget.fullName}</h2>
               <button
@@ -2316,8 +2429,8 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
 
       {/* Create / Edit Custom Role Modal */}
       {showNewRole && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">
                 {editRoleTarget ? `Edit Role: ${editRoleTarget.name}` : 'Create Custom School Role'}
@@ -2414,8 +2527,8 @@ export const StaffView: React.FC<StaffViewProps> = ({ token, data, onRefresh }) 
 
       {/* Assign Teacher Modal */}
       {showAssign && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <h2 className="text-lg font-bold text-slate-950 mb-4">Assign Teacher to Class & Subject</h2>
             <form onSubmit={handleAssignTeacher} className="space-y-4">
               <div>

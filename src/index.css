@@ -43,19 +43,101 @@
   }
 }
 
+@keyframes modalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPanelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.modal-backdrop-fast {
+  animation: modalBackdropIn 90ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.modal-panel-fast {
+  animation: modalPanelIn 110ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop-fast,
+  .modal-panel-fast {
+    animation: none;
+  }
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
   .no-print {
     display: none !important;
   }
+  html,
   body {
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  main,
+  main > div {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .print-modal-overlay {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    animation: none !important;
   }
   .print-sheet {
     box-shadow: none !important;
-    border: 1px solid #cbd5e1 !important;
+    border: none !important;
     margin: 0 !important;
+    padding: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    animation: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-break-after {
+    break-after: page;
+    page-break-after: always;
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+  }
+  .print-break-after:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }
+

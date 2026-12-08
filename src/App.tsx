@@ -20,6 +20,7 @@ import {
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { AuthUser, School, SubscriptionPlan } from './shared/types';
 import { apiRequest, canUser, ROLE_LABELS, type WorkspaceData } from './lib/api';
+import { DRAWER_TRANSITION, PANEL_SWITCH_TRANSITION, PILL_SLIDE_TRANSITION } from './lib/motion';
 import { PublicWebsite, type PublicPage } from './components/PublicWebsite';
 import { LoginView, RegisterSchoolView } from './components/AuthViews';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
@@ -125,7 +126,7 @@ export default function App() {
       <div className="min-h-screen bg-[#FAFBFC] flex">
         {loadingWorkspace ? (
           <>
-            <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#0B1320] p-5 space-y-6">
+            <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen w-64 shrink-0 flex-col bg-[#0B1320] p-5 space-y-6">
               <div className="h-9 bg-slate-800 rounded-lg animate-pulse" />
               <div className="space-y-3 pt-4">
                 {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -134,11 +135,11 @@ export default function App() {
               </div>
             </aside>
             <div className="flex-1 flex flex-col min-w-0">
-              <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+              <div className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between">
                 <div className="h-5 w-48 bg-slate-200 rounded animate-pulse" />
                 <div className="h-8 w-28 bg-slate-200 rounded-lg animate-pulse" />
               </div>
-              <div className="p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+              <div className="p-6 lg:px-8 lg:py-7 max-w-[1440px] w-full mx-auto space-y-6">
                 <div className="h-8 w-64 bg-slate-200 rounded animate-pulse" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {[1, 2, 3, 4].map((i) => (
@@ -303,6 +304,9 @@ export default function App() {
 
   const visibleNav = navItems.filter((item) => item.visible);
   const groups: NavGroup[] = ['Overview', 'Academics & People', 'Finance & Operations', 'Governance'];
+  const effectiveSection: WorkspaceSection = visibleNav.some((item) => item.id === section)
+    ? section
+    : 'dashboard';
 
   const renderSection = () => {
     if (workspace.mode === 'platform') {
@@ -315,7 +319,7 @@ export default function App() {
       );
     }
 
-    switch (section) {
+    switch (effectiveSection) {
       case 'dashboard':
         return <DashboardOverview data={workspace} onNavigate={setSection} />;
       case 'students':
@@ -409,7 +413,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#FAFBFC] flex">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#0B1320] text-slate-100 border-r border-slate-800/80 no-print">
+        <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen w-64 shrink-0 flex-col bg-[#0B1320] text-slate-100 border-r border-slate-800/80 no-print">
           <div className="px-5 py-4 border-b border-slate-800/80 flex items-center gap-3">
             {workspace.school?.logoUrl ? (
               <img
@@ -443,20 +447,32 @@ export default function App() {
                   {workspace.mode !== 'platform' && (
                     <p className="px-3 text-[11px] font-medium text-slate-500 mb-1.5">{grp}</p>
                   )}
-                  {items.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => setSection(item.id)}
-                      className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                        section === item.id
-                          ? 'bg-[#0F4C46] text-white shadow-xs'
-                          : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
-                      }`}
-                    >
-                      {item.icon}
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  ))}
+                  {items.map((item) => {
+                    const isActive = effectiveSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setSection(item.id)}
+                        className={`relative w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-100 cursor-pointer whitespace-nowrap ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                        }`}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="workspace-nav-active"
+                            transition={PILL_SLIDE_TRANSITION}
+                            className="absolute inset-0 bg-[#0F4C46] rounded-lg shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10 flex items-center gap-3 min-w-0">
+                          {item.icon}
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -547,10 +563,11 @@ export default function App() {
           <AnimatePresence>
             {mobileMenuOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8 }}
+                key="mobile-workspace-menu"
+                initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={DRAWER_TRANSITION}
                 className="lg:hidden bg-[#0B1320] text-white border-b border-slate-800 px-4 py-4 space-y-4 max-h-[calc(100vh-56px)] overflow-y-auto no-print"
               >
                 <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
@@ -596,8 +613,8 @@ export default function App() {
                               setSection(item.id);
                               setMobileMenuOpen(false);
                             }}
-                            className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg cursor-pointer transition-colors ${
-                              section === item.id ? 'bg-[#0F4C46] text-white' : 'text-slate-300 hover:bg-slate-800/70'
+                            className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg cursor-pointer transition-colors duration-100 ${
+                              effectiveSection === item.id ? 'bg-[#0F4C46] text-white' : 'text-slate-300 hover:bg-slate-800/70'
                             }`}
                           >
                             {item.icon}
@@ -633,12 +650,12 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <main className="flex-1 p-4 sm:p-6 lg:px-8 lg:py-7 max-w-[1440px] w-full mx-auto">
             <motion.div
-              key={`${workspace.mode}-${section}`}
-              initial={{ opacity: 0, y: 4 }}
+              key={`${workspace.mode}-${effectiveSection}`}
+              initial={{ opacity: 0, y: 2 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              transition={PANEL_SWITCH_TRANSITION}
             >
               {renderSection()}
             </motion.div>

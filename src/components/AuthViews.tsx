@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { MotionConfig, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Building2, Check, CreditCard, Lock, Shield, ShieldCheck, UserCheck } from 'lucide-react';
 import type { AuthUser, DemoAccountSummary, School, SubscriptionPlan } from '../shared/types';
 import { apiRequest, formatNgn, ROLE_LABELS, SUBSCRIPTION_CATALOG } from '../lib/api';
-
-const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+import { PAGE_ENTER_TRANSITION, PANEL_SWITCH_TRANSITION } from '../lib/motion';
 
 interface AuthSuccessPayload {
   token: string;
@@ -124,7 +123,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#FAFBFC] flex flex-col">
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 sm:py-4">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <button
             onClick={onBack}
             className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-950 cursor-pointer whitespace-nowrap"
@@ -141,9 +140,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-xs">
-          <div className="flex items-center gap-2 text-[#0F4C46] text-xs font-semibold uppercase tracking-wide mb-3">
+          <div className="flex items-center gap-2 text-[#0F4C46] text-xs font-semibold tracking-wide mb-3">
             <Lock className="w-3.5 h-3.5" />
             <span>Workspace Sign In</span>
           </div>
@@ -163,14 +162,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           )}
 
-          <AnimatePresence mode="wait" initial={false}>
           {showReset ? (
             <motion.form
               key="reset-form"
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: EASE_OUT }}
+              transition={PANEL_SWITCH_TRANSITION}
               onSubmit={handleResetPassword}
               className="space-y-4"
             >
@@ -220,7 +217,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   disabled={loading}
                   type="submit"
-                  className="py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-60"
+                  className="py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer disabled:opacity-60"
                 >
                   {loading ? 'Updating...' : 'Reset Password'}
                 </button>
@@ -229,10 +226,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
           ) : mfaChallenge ? (
             <motion.form
               key="mfa-form"
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: EASE_OUT }}
+              transition={PANEL_SWITCH_TRANSITION}
               onSubmit={handleSubmit}
               className="space-y-4"
             >
@@ -267,7 +263,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   disabled={loading}
                   type="submit"
-                  className="py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-60"
+                  className="py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer disabled:opacity-60"
                 >
                   {loading ? 'Verifying...' : 'Verify & Sign In'}
                 </button>
@@ -276,10 +272,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
           ) : (
             <motion.form
               key="login-form"
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: EASE_OUT }}
+              transition={PANEL_SWITCH_TRANSITION}
               onSubmit={handleSubmit}
               className="space-y-4"
             >
@@ -321,13 +316,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 disabled={loading}
                 type="submit"
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer disabled:opacity-60"
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
             </motion.form>
           )}
-          </AnimatePresence>
 
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
             <ShieldCheck className="w-4 h-4 text-[#0F4C46] shrink-0" />
@@ -368,7 +362,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       key={m.id}
                       disabled={loading}
                       onClick={() => handleDemoAccess(m.id)}
-                      className="group text-left p-3.5 border border-slate-200 rounded-xl hover:border-[#0F4C46] hover:bg-teal-50/35 hover:-translate-y-0.5 hover:shadow-xs active:scale-[0.99] transition-all duration-150 cursor-pointer flex items-center justify-between gap-2"
+                      className="group text-left p-3.5 border border-slate-200 rounded-xl hover:border-[#0F4C46] hover:bg-teal-50/35 hover:-translate-y-0.5 hover:shadow-xs active:scale-[0.99] transition-[transform,border-color,background-color,box-shadow] duration-100 cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-950 truncate">{m.fullName}</p>
@@ -377,7 +371,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5 truncate">{m.jobTitle}</p>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0F4C46] group-hover:translate-x-0.5 shrink-0 transition-all duration-150" />
+                      <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0F4C46] group-hover:translate-x-0.5 shrink-0 transition-[transform,color] duration-100" />
                     </button>
                   ))}
                 </div>
@@ -512,7 +506,7 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#FAFBFC] flex flex-col">
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 sm:py-4">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
           <button
             onClick={onBack}
             className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-950 cursor-pointer whitespace-nowrap"
@@ -530,9 +524,9 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="mb-6 sm:mb-8">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F4C46] mb-2">
+          <p className="text-xs font-semibold tracking-wide text-[#0F4C46] mb-2">
             School Onboarding
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 mb-2">Register Your School</h1>
@@ -548,9 +542,9 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
         )}
 
         <motion.form
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
+          transition={PAGE_ENTER_TRANSITION}
           onSubmit={handleSubmit}
           className="space-y-8 bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-xs"
         >
@@ -795,7 +789,7 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
                         ),
                       })
                     }
-                    className={`text-left p-4 rounded-xl border transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer flex flex-col justify-between gap-3 ${
+                    className={`text-left p-4 rounded-xl border transition-[transform,border-color,background-color] duration-100 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer flex flex-col justify-between gap-3 ${
                       isSelected
                         ? 'border-[#0F4C46] bg-teal-50/40 ring-2 ring-[#0F4C46]/20 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
@@ -833,13 +827,11 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
               })}
             </div>
 
-            <AnimatePresence initial={false}>
             {form.plan === 'Enterprise' && (
               <motion.div
-                initial={{ opacity: 0, y: -6 }}
+                initial={{ opacity: 0, y: -3 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: EASE_OUT }}
+                transition={PANEL_SWITCH_TRANSITION}
                 className="p-4 bg-slate-50 border border-slate-200 rounded-xl grid sm:grid-cols-2 gap-4 mb-5"
               >
                 <div>
@@ -868,7 +860,6 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
                 </div>
               </motion.div>
             )}
-            </AnimatePresence>
 
             <div className="p-4 bg-slate-950 text-white rounded-xl space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -919,7 +910,7 @@ export const RegisterSchoolView: React.FC<RegisterSchoolViewProps> = ({
             <button
               disabled={loading}
               type="submit"
-              className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.98] rounded-lg transition-all duration-150 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] active:scale-[0.985] rounded-lg transition-[transform,background-color] duration-100 cursor-pointer disabled:opacity-60"
             >
               {loading
                 ? 'Processing & Provisioning...'

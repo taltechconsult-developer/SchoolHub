@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -21,12 +21,17 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type {
-  AttendanceStatus,
-  EBook,
-  SchoolReportTemplate,
-  SubscriptionPayment,
-  SubscriptionPlan,
+import {
+  sortSchoolClasses,
+  type AttendanceStatus,
+  type EBook,
+  type ReportCard,
+  type ReportTemplateAccent,
+  type ReportTemplateLayout,
+  type SchoolReportTemplate,
+  type Student,
+  type SubscriptionPayment,
+  type SubscriptionPlan,
 } from '../shared/types';
 import {
   apiRequest,
@@ -36,6 +41,12 @@ import {
   SUBSCRIPTION_CATALOG,
   type WorkspaceData,
 } from '../lib/api';
+import {
+  REPORT_ACCENT_PALETTES,
+  REPORT_TEMPLATE_PRESETS,
+  resolveReportTemplate,
+} from '../lib/reportTemplates';
+import { PrintableCardSheet, REPORT_PALETTE_CLASSES } from './AcademicsAndReports';
 
 interface ELibraryViewProps {
   token: string;
@@ -52,8 +63,22 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
   const bookmarkedIds = data.bookmarkedIds ?? [];
   const recentIds = data.recentBookIds ?? [];
   const canUpload = canUser(data.user, 'elibrary:upload');
+  const myAssignedClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const a of data.teacherAssignments ?? []) {
+      if (a.teacherId === data.user.id) ids.add(a.classId);
+    }
+    for (const c of classes) {
+      if (c.classTeacherId === data.user.id) ids.add(c.id);
+    }
+    return ids;
+  }, [data.teacherAssignments, classes, data.user.id]);
+  const myAssignedClassNames = useMemo(
+    () => classes.filter((c) => myAssignedClassIds.has(c.id)).map((c) => c.name.toLowerCase()),
+    [classes, myAssignedClassIds]
+  );
 
-  const [scope, setScope] = useState<'ALL' | 'Central' | 'School' | 'Bookmarked' | 'Archived'>('ALL');
+  const [scope, setScope] = useState<'ALL' | 'Assigned' | 'Central' | 'School' | 'Bookmarked' | 'Archived'>('ALL');
   const [category, setCategory] = useState('ALL');
   const [search, setSearch] = useState('');
   const [activeBook, setActiveBook] = useState<EBook | null>(null);
@@ -93,6 +118,13 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
       }
       if (scope === 'Central' && b.scope !== 'Central') return false;
       if (scope === 'School' && b.scope !== 'School') return false;
+      if (scope === 'Assigned') {
+        const directMatch = (b.recommendedClassIds ?? []).some((id) => myAssignedClassIds.has(id));
+        const levelMatch =
+          myAssignedClassNames.length > 0 &&
+          myAssignedClassNames.some((n) => b.classLevel.toLowerCase().includes(n));
+        if (!directMatch && !levelMatch) return false;
+      }
       if (scope === 'Bookmarked' && !bookmarkedIds.includes(b.id)) return false;
       if (category !== 'ALL' && b.category !== category) return false;
       const q = search.trim().toLowerCase();
@@ -107,7 +139,7 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
       }
       return true;
     });
-  }, [books, scope, category, search, bookmarkedIds]);
+  }, [books, scope, category, search, bookmarkedIds, myAssignedClassIds, myAssignedClassNames]);
 
   const handleOpenReader = async (book: EBook) => {
     setActiveBook(book);
@@ -117,8 +149,13 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
   };
 
   const handleToggleBookmark = async (bookId: string) => {
-    await apiRequest(`/api/elibrary/books/${bookId}/bookmark`, { method: 'POST', token });
-    await onRefresh();
+    setError(null);
+    try {
+      await apiRequest(`/api/elibrary/books/${bookId}/bookmark`, { method: 'POST', token });
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update bookmark.');
+    }
   };
 
   const handleDownloadBook = async (book: EBook) => {
@@ -259,16 +296,25 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4 bg-white p-4 border border-slate-200 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full w-fit overflow-x-auto">
-          {(['ALL', 'Central', 'School', 'Bookmarked', ...(canUpload ? (['Archived'] as const) : [])] as const).map((sc) => (
+          {([
+            'ALL',
+            ...(myAssignedClassIds.size > 0 ? (['Assigned'] as const) : []),
+            'Central',
+            'School',
+            'Bookmarked',
+            ...(canUpload ? (['Archived'] as const) : []),
+          ] as const).map((sc) => (
             <button
               key={sc}
               onClick={() => setScope(sc)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors duration-100 whitespace-nowrap shrink-0 ${
                 scope === sc ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-950'
               }`}
             >
               {sc === 'ALL'
                 ? 'All Resources'
+                : sc === 'Assigned'
+                ? 'For My Classes'
                 : sc === 'Central'
                 ? 'Central Library'
                 : sc === 'School'
@@ -350,7 +396,7 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
                         src={book.coverUrl}
                         alt={book.title}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-100"
                       />
                     ) : (
                       <div className="w-full h-full bg-gradient-to-br from-slate-900 to-[#0F4C46] p-5 flex flex-col justify-end text-white">
@@ -464,8 +510,8 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
 
       {/* Online E-Book Reader Modal */}
       {activeBook && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden shadow-2xl modal-panel-fast">
             <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-slate-50/60">
               <div>
                 <p className="text-xs font-medium text-[#0F4C46]">
@@ -524,8 +570,8 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
 
       {/* Upload Resource Modal */}
       {showUpload && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Upload School Resource</h2>
               <button
@@ -664,8 +710,8 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
       )}
 
       {manageBook && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Assign Classes · {manageBook.title}</h2>
               <button onClick={() => setManageBook(null)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -715,8 +761,8 @@ export const ELibraryView: React.FC<ELibraryViewProps> = ({ token, data, onRefre
       )}
 
       {flagBook && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Report Copyright or License Issue</h2>
               <button onClick={() => setFlagBook(null)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -756,7 +802,10 @@ interface AttendanceViewProps {
 }
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ token, data, onRefresh }) => {
-  const classes = (data.classes ?? []).filter((c) => !c.archived);
+  const classes = useMemo(
+    () => sortSchoolClasses((data.classes ?? []).filter((c) => !c.archived)),
+    [data.classes]
+  );
   const students = data.students ?? [];
   const staff = data.staff ?? [];
   const studentAttendance = data.studentAttendance ?? [];
@@ -771,8 +820,23 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ token, data, onR
   const [selectedArm, setSelectedArm] = useState(classes[0]?.arms[0] || 'A');
   const [date, setDate] = useState('2026-12-07');
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [localStatuses, setLocalStatuses] = useState<Record<string, AttendanceStatus>>({});
   const [localNotes, setLocalNotes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (classes.length === 0) return;
+    const valid = classes.find((c) => c.id === selectedClassId);
+    if (!valid) {
+      setSelectedClassId(classes[0].id);
+      setSelectedArm(classes[0].arms[0] || 'A');
+    } else if (!valid.arms.includes(selectedArm)) {
+      const nextArm = valid.arms[0] || 'A';
+      if (selectedArm !== nextArm) {
+        setSelectedArm(nextArm);
+      }
+    }
+  }, [classes, selectedClassId, selectedArm]);
 
   const classStudents = useMemo(
     () =>
@@ -828,46 +892,60 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ token, data, onR
   };
 
   const handleSaveStudentAttendance = async () => {
+    setError(null);
     setNotice(null);
-    await apiRequest('/api/attendance/students', {
-      method: 'POST',
-      token,
-      body: {
-        classId: selectedClassId,
-        arm: selectedArm,
-        date,
-        sessionId: currentSession?.id || '',
-        termId: currentTerm?.id || '',
-        entries: classStudents.map((s) => ({
-          studentId: s.id,
-          status: getStudentStatus(s.id),
-          note: getStudentNote(s.id) || undefined,
-        })),
-      },
-    });
-    setNotice(`Saved attendance register for ${classStudents.length} students on ${formatShortDate(date)}.`);
-    await onRefresh();
+    if (!selectedClassId || classStudents.length === 0) {
+      setError('No active students found in this class arm to record attendance.');
+      return;
+    }
+    try {
+      await apiRequest('/api/attendance/students', {
+        method: 'POST',
+        token,
+        body: {
+          classId: selectedClassId,
+          arm: selectedArm,
+          date,
+          sessionId: currentSession?.id || '',
+          termId: currentTerm?.id || '',
+          entries: classStudents.map((s) => ({
+            studentId: s.id,
+            status: getStudentStatus(s.id),
+            note: getStudentNote(s.id) || undefined,
+          })),
+        },
+      });
+      setNotice(`Saved attendance register for ${classStudents.length} students on ${formatShortDate(date)}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save student attendance.');
+    }
   };
 
   const handleSaveStaffAttendance = async () => {
+    setError(null);
     setNotice(null);
-    await apiRequest('/api/attendance/staff', {
-      method: 'POST',
-      token,
-      body: {
-        date,
-        entries: staff.map((st) => ({
-          staffId: st.id,
-          status:
-            localStatuses[`stf_${st.id}`] ||
-            staffAttendance.find((a) => a.staffId === st.id && a.date === date)?.status ||
-            'Present',
-          checkInTime: '07:45',
-        })),
-      },
-    });
-    setNotice(`Staff attendance recorded for ${formatShortDate(date)}.`);
-    await onRefresh();
+    try {
+      await apiRequest('/api/attendance/staff', {
+        method: 'POST',
+        token,
+        body: {
+          date,
+          entries: staff.map((st) => ({
+            staffId: st.id,
+            status:
+              localStatuses[`stf_${st.id}`] ||
+              staffAttendance.find((a) => a.staffId === st.id && a.date === date)?.status ||
+              'Present',
+            checkInTime: '07:45',
+          })),
+        },
+      });
+      setNotice(`Staff attendance recorded for ${formatShortDate(date)}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save staff attendance.');
+    }
   };
 
   const exportAttendanceCsv = () => {
@@ -909,6 +987,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ token, data, onR
       {notice && (
         <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-900">
           {notice}
+        </div>
+      )}
+
+      {error && (
+        <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+          {error}
         </div>
       )}
 
@@ -1515,6 +1599,7 @@ export const NotificationsView: React.FC<{
   const notifications = data.notifications ?? [];
   const canAnnounce = data.user.role === 'principal' || data.user.role === 'school_admin';
   const [showNew, setShowNew] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: '',
     message: '',
@@ -1524,15 +1609,25 @@ export const NotificationsView: React.FC<{
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/notifications', { method: 'POST', token, body: form });
-    setShowNew(false);
-    setForm({ title: '', message: '', category: 'Administration', channel: 'In-App' });
-    await onRefresh();
+    setError(null);
+    try {
+      await apiRequest('/api/notifications', { method: 'POST', token, body: form });
+      setShowNew(false);
+      setForm({ title: '', message: '', category: 'Administration', channel: 'In-App' });
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to post announcement.');
+    }
   };
 
   const markRead = async (id: string) => {
-    await apiRequest(`/api/notifications/${id}/read`, { method: 'POST', token });
-    await onRefresh();
+    setError(null);
+    try {
+      await apiRequest(`/api/notifications/${id}/read`, { method: 'POST', token });
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark notification as read.');
+    }
   };
 
   return (
@@ -1554,6 +1649,12 @@ export const NotificationsView: React.FC<{
           </button>
         )}
       </div>
+
+      {error && (
+        <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+          {error}
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         {notifications.map((n) => {
@@ -1587,8 +1688,8 @@ export const NotificationsView: React.FC<{
       </div>
 
       {showNew && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-950">Post School Announcement</h2>
               <button
@@ -1700,15 +1801,8 @@ export const SettingsView: React.FC<{
   );
   const [newExpCat, setNewExpCat] = useState('');
 
-  const [template, setTemplate] = useState<SchoolReportTemplate>(
-    school.reportTemplate ?? {
-      layout: 'classic',
-      showClassAverage: true,
-      showTeacherComments: true,
-      showAttendanceSummary: true,
-      showGradingKey: true,
-      principalTitle: 'Principal',
-    }
+  const [template, setTemplate] = useState<Required<SchoolReportTemplate>>(() =>
+    resolveReportTemplate(school.reportTemplate)
   );
 
   const [notifPrefs, setNotifPrefs] = useState(
@@ -1876,13 +1970,20 @@ export const SettingsView: React.FC<{
     }
   };
 
+  const [confirmClosure, setConfirmClosure] = useState(false);
+
   const handleClosureRequest = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmClosure) {
+      setConfirmClosure(true);
+      return;
+    }
     setErrorMsg(null);
     setSavedMsg(null);
     try {
       await apiRequest('/api/school/closure-request', { method: 'POST', token, body: { reason: closureReason } });
       setClosureReason('');
+      setConfirmClosure(false);
       setSavedMsg('Controlled workspace closure & NDPA retention request submitted.');
       await onRefresh();
     } catch (err) {
@@ -1891,7 +1992,7 @@ export const SettingsView: React.FC<{
   };
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-950">Settings, Branding & Compliance</h1>
         <p className="text-sm text-slate-600 mt-0.5">
@@ -2091,49 +2192,351 @@ export const SettingsView: React.FC<{
         </form>
       )}
 
-      {tab === 'template' && canManageSettings && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center gap-2">
-            <Settings2 className="w-4 h-4 text-[#0F4C46]" />
-            <h2 className="text-base font-bold text-slate-950">Report Card Template Designer</h2>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Sheet Layout Style</label>
-              <select value={template.layout} onChange={(e) => setTemplate({ ...template, layout: e.target.value as 'classic' | 'modern' })} className={inputClass}>
-                <option value="classic">Classic Official Letterhead</option>
-                <option value="modern">Modern Academic Banner</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Head of School Signatory Title</label>
-              <input value={template.principalTitle} onChange={(e) => setTemplate({ ...template, principalTitle: e.target.value })} placeholder="Principal / Head Teacher" className={inputClass} />
-            </div>
-          </div>
+      {tab === 'template' && canManageSettings && (() => {
+        const activePal = REPORT_PALETTE_CLASSES[template.accentColor];
+        const sampleExistingCard = (data.reportCards ?? [])[0];
+        const sampleClass = sampleExistingCard
+          ? (data.classes ?? []).find((c) => c.id === sampleExistingCard.classId)
+          : (data.classes ?? []).find((c) => !c.archived && c.name.includes('SSS')) ||
+            (data.classes ?? []).find((c) => !c.archived);
+        const sampleStudent: Student | undefined = sampleExistingCard
+          ? (data.students ?? []).find((s) => s.id === sampleExistingCard.studentId)
+          : {
+              id: 'sample_stu',
+              schoolId: school.id,
+              admissionNo: `${school.code}/2026/001`,
+              fullName: 'Adebayo Chisom Oluwatobi',
+              gender: 'Female',
+              dob: '2011-04-18',
+              admissionDate: '2026-09-01',
+              classId: sampleClass?.id || '',
+              arm: sampleClass?.arms[0] || 'Commercial',
+              sessionId: (data.sessions ?? [])[0]?.id || 'sample_ses',
+              guardianName: 'Mr. & Mrs. Adebayo',
+              guardianPhone: '+234 803 000 0000',
+              guardianEmail: 'parent@example.ng',
+              emergencyContact: '+234 803 000 0000',
+              address: school.address,
+              status: 'Active',
+            };
+        const previewCardData: ReportCard = sampleExistingCard ?? {
+          id: `RC-${school.code}-SAMPLE`,
+          schoolId: school.id,
+          studentId: sampleStudent?.id || 'sample_stu',
+          classId: sampleClass?.id || '',
+          arm: sampleClass?.arms[0] || 'Commercial',
+          sessionId: 'sample_ses',
+          termId: 'sample_trm',
+          status: 'Published',
+          version: 1,
+          subjects: [
+            {
+              subjectId: 'sub_1',
+              subjectName: 'Mathematics',
+              scores: Object.fromEntries(
+                school.assessmentConfig.map((c, idx) => [
+                  c.id,
+                  Math.max(1, Math.round(c.maxScore * (0.86 - idx * 0.02))),
+                ])
+              ),
+              total: 85,
+              classAverage: 71.4,
+              grade: 'A1',
+              remark: 'Excellent analytical speed and precision.',
+            },
+            {
+              subjectId: 'sub_2',
+              subjectName: 'English Language',
+              scores: Object.fromEntries(
+                school.assessmentConfig.map((c) => [c.id, Math.max(1, Math.round(c.maxScore * 0.8))])
+              ),
+              total: 80,
+              classAverage: 69.8,
+              grade: 'A1',
+              remark: 'Strong comprehension and formal composition.',
+            },
+            {
+              subjectId: 'sub_3',
+              subjectName: 'Financial Accounting',
+              scores: Object.fromEntries(
+                school.assessmentConfig.map((c) => [c.id, Math.max(1, Math.round(c.maxScore * 0.78))])
+              ),
+              total: 78,
+              classAverage: 66.2,
+              grade: 'B2',
+              remark: 'Very good mastery of ledger balancing.',
+            },
+            {
+              subjectId: 'sub_4',
+              subjectName: 'Economics',
+              scores: Object.fromEntries(
+                school.assessmentConfig.map((c) => [c.id, Math.max(1, Math.round(c.maxScore * 0.74))])
+              ),
+              total: 74,
+              classAverage: 64.5,
+              grade: 'B2',
+              remark: 'Consistent effort across macroeconomics topics.',
+            },
+          ],
+          overallAverage: 79.3,
+          positionInClass: 2,
+          totalStudentsInClass: 28,
+          attendanceDaysPresent: 57,
+          attendanceTotalDays: 60,
+          classTeacherComment:
+            'Disciplined, attentive, and consistently prepares ahead for class assessments.',
+          principalComment: 'An admirable terminal record. Maintain this focus next term.',
+          approvedBy: school.name,
+          publishedBy: 'Academic Registry',
+          publishedAt: new Date().toISOString(),
+          generatedAt: new Date().toISOString(),
+        };
+        const sampleSessionName = sampleExistingCard
+          ? (data.sessions ?? []).find((s) => s.id === sampleExistingCard.sessionId)?.name
+          : (data.sessions ?? []).find((s) => s.isCurrent)?.name || '2026/2027 Session';
+        const sampleTermName = sampleExistingCard
+          ? (data.terms ?? []).find((t) => t.id === sampleExistingCard.termId)?.name
+          : (data.terms ?? []).find((t) => t.isCurrent)?.name || 'First Term';
 
-          <div className="grid sm:grid-cols-2 gap-3 pt-2">
-            {[
-              { key: 'showClassAverage', label: 'Show Class Subject Averages' },
-              { key: 'showTeacherComments', label: 'Show Subject Teacher Remarks' },
-              { key: 'showAttendanceSummary', label: 'Show Attendance Present / Absent Strip' },
-              { key: 'showGradingKey', label: 'Show Official Grading Scale Key' },
-            ].map((item) => (
-              <label key={item.key} className="flex items-center gap-2.5 p-3 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(template[item.key as keyof SchoolReportTemplate])}
-                  onChange={(e) => setTemplate({ ...template, [item.key]: e.target.checked })}
+        return (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Settings2 className="w-4 h-4 text-[#0F4C46]" />
+                    <h2 className="text-base font-bold text-slate-950">Report Card Template Designer</h2>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Select an institutional transcript layout and colour palette. Both browser printouts and downloaded A4 PDFs use this exact template.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSaveSchoolSettings()}
+                  className="px-5 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg shadow-xs cursor-pointer shrink-0"
+                >
+                  Save Report Card Template
+                </button>
+              </div>
+
+              {/* 4 Visual Layout Cards */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  1. Choose Transcript Layout
+                </label>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {REPORT_TEMPLATE_PRESETS.map((preset) => {
+                    const selected = template.layout === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setTemplate({ ...template, layout: preset.id as ReportTemplateLayout })
+                        }
+                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-3 ${
+                          selected
+                            ? `${activePal.borderAccent} bg-slate-50/70 ring-2 ring-[#0F4C46]/20 shadow-xs`
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                        }`}
+                      >
+                        {/* Miniature Layout Schematic Thumbnail */}
+                        <div className="w-full h-24 rounded-lg border border-slate-200 bg-white p-2 flex flex-col justify-between overflow-hidden">
+                          {preset.id === 'classic' && (
+                            <>
+                              <div className={`flex items-center justify-between pb-1.5 border-b-2 ${activePal.borderAccent}`}>
+                                <div className="flex items-center gap-1.5">
+                                  <div className={`w-4 h-4 rounded ${activePal.bgSolid}`} />
+                                  <div className="space-y-0.5">
+                                    <div className="w-16 h-1.5 bg-slate-800 rounded-xs" />
+                                    <div className="w-10 h-1 bg-slate-300 rounded-xs" />
+                                  </div>
+                                </div>
+                                <div className={`w-8 h-2 rounded-xs ${activePal.pillBg}`} />
+                              </div>
+                              <div className="grid grid-cols-4 gap-1">
+                                <div className={`h-3 rounded-xs ${activePal.bgTint}`} />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                              </div>
+                              <div className="space-y-1">
+                                <div className={`h-2 w-full rounded-xs ${activePal.bgTint}`} />
+                                <div className="h-1.5 w-full bg-slate-100 rounded-xs" />
+                              </div>
+                            </>
+                          )}
+                          {preset.id === 'modern' && (
+                            <>
+                              <div className={`${activePal.bgDark} rounded p-1.5 flex items-center justify-between`}>
+                                <div className="flex items-center gap-1.5">
+                                  <div className="w-3.5 h-3.5 rounded bg-white/25" />
+                                  <div className="w-14 h-1.5 bg-white rounded-xs" />
+                                </div>
+                                <div className={`w-7 h-2 rounded-xs ${activePal.bgSolid}`} />
+                              </div>
+                              <div className="grid grid-cols-4 gap-1">
+                                <div className={`h-3 rounded-xs ${activePal.bgSolid}`} />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                                <div className="h-3 rounded-xs bg-slate-100" />
+                              </div>
+                              <div className="space-y-1">
+                                <div className={`h-2 w-full rounded-xs ${activePal.bgSolid}`} />
+                                <div className="h-1.5 w-full bg-slate-100 rounded-xs" />
+                              </div>
+                            </>
+                          )}
+                          {preset.id === 'royal' && (
+                            <div className={`h-full border-2 ${activePal.borderAccent} rounded p-1 flex flex-col justify-between`}>
+                              <div className="flex flex-col items-center gap-0.5 pt-0.5">
+                                <div className={`w-3.5 h-3.5 rounded-full ${activePal.bgSolid}`} />
+                                <div className={`w-16 h-1.5 rounded-xs ${activePal.bgSolid}`} />
+                                <div className={`w-12 h-1 rounded-full ${activePal.bgTint}`} />
+                              </div>
+                              <div className="space-y-1">
+                                <div className={`h-2 w-full rounded-xs ${activePal.bgTint}`} />
+                                <div className="h-1.5 w-full bg-slate-100 rounded-xs" />
+                              </div>
+                            </div>
+                          )}
+                          {preset.id === 'minimal' && (
+                            <div className={`h-full border-t-2 ${activePal.borderAccent} pt-1.5 flex flex-col justify-between`}>
+                              <div className="flex justify-between items-end pb-1 border-b border-slate-200">
+                                <div className="space-y-0.5">
+                                  <div className="w-14 h-1.5 bg-slate-900 rounded-xs" />
+                                  <div className="w-9 h-1 bg-slate-300 rounded-xs" />
+                                </div>
+                                <div className="w-8 h-1 bg-slate-400 rounded-xs" />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="h-1.5 w-full border-b border-slate-900" />
+                                <div className="h-1.5 w-full border-b border-slate-200" />
+                                <div className="h-1.5 w-full border-b border-slate-200" />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-1 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-bold text-slate-950">{preset.name}</span>
+                            {selected && <Check className={`w-4 h-4 shrink-0 ${activePal.textAccent}`} />}
+                          </div>
+                          <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${activePal.pillBg}`}>
+                            {preset.badge}
+                          </span>
+                          <p className="text-[11px] text-slate-500 leading-snug pt-0.5">{preset.description}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4 Accent Swatches + Signatory Title */}
+              <div className="grid sm:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    2. School Brand Colour Accent
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(Object.keys(REPORT_ACCENT_PALETTES) as ReportTemplateAccent[]).map((accId) => {
+                      const info = REPORT_ACCENT_PALETTES[accId];
+                      const pal = REPORT_PALETTE_CLASSES[accId];
+                      const active = template.accentColor === accId;
+                      return (
+                        <button
+                          key={accId}
+                          type="button"
+                          onClick={() => setTemplate({ ...template, accentColor: accId })}
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? `${pal.borderAccent} bg-slate-50 text-slate-950`
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className={`w-4 h-4 rounded-full ${pal.swatchBg} flex items-center justify-center shrink-0`}>
+                            {active && <Check className="w-2.5 h-2.5 text-white" />}
+                          </span>
+                          <span>{info.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    3. Head of School Signatory Title
+                  </label>
+                  <input
+                    value={template.principalTitle}
+                    onChange={(e) => setTemplate({ ...template, principalTitle: e.target.value })}
+                    placeholder="Principal / Head Teacher / Proprietress"
+                    className={inputClass}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Displayed on the remark block and official signature line of all generated sheets.
+                  </p>
+                </div>
+              </div>
+
+              {/* Section Toggles */}
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+                {[
+                  { key: 'showClassAverage', label: 'Class Subject Averages' },
+                  { key: 'showTeacherComments', label: 'Teacher & Principal Remarks' },
+                  { key: 'showAttendanceSummary', label: 'Attendance Summary Strip' },
+                  { key: 'showGradingKey', label: 'Official Grading Scale Key' },
+                ].map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex items-center gap-2.5 p-3 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 cursor-pointer hover:bg-slate-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(template[item.key as keyof SchoolReportTemplate])}
+                      onChange={(e) => setTemplate({ ...template, [item.key]: e.target.checked })}
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Report Card Preview Sheet */}
+            <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Live Report Card Preview
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Updates immediately as you switch template styles, colour accents, or section visibility.
+                  </p>
+                </div>
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${activePal.pillBg}`}>
+                  {REPORT_TEMPLATE_PRESETS.find((p) => p.id === template.layout)?.name} ·{' '}
+                  {REPORT_ACCENT_PALETTES[template.accentColor].label}
+                </span>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-7 shadow-md">
+                <PrintableCardSheet
+                  card={previewCardData}
+                  school={school}
+                  student={sampleStudent}
+                  schoolClass={sampleClass}
+                  sessionName={sampleSessionName}
+                  termName={sampleTermName}
+                  templateOverride={template}
                 />
-                {item.label}
-              </label>
-            ))}
+              </div>
+            </div>
           </div>
-
-          <button type="button" onClick={() => handleSaveSchoolSettings()} className="px-5 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg cursor-pointer">
-            Save Report Card Template
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'support' && (
         <div className="space-y-6">
@@ -2288,13 +2691,39 @@ export const SettingsView: React.FC<{
                       minLength={10}
                       rows={2}
                       value={closureReason}
-                      onChange={(e) => setClosureReason(e.target.value)}
+                      onChange={(e) => {
+                        setClosureReason(e.target.value);
+                        if (confirmClosure) setConfirmClosure(false);
+                      }}
                       placeholder="State formal reason for workspace offboarding & statutory retention..."
                       className={inputClass}
                     />
-                    <button type="submit" className="px-4 py-2 text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 rounded-lg cursor-pointer">
-                      Submit Controlled Closure Request
-                    </button>
+                    {confirmClosure ? (
+                      <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-red-900">
+                        <span className="font-medium">
+                          Confirm lodging this statutory offboarding &amp; closure request?
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            className="px-3.5 py-1.5 font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer transition-colors duration-100"
+                          >
+                            Confirm Closure Submission
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClosure(false)}
+                            className="px-3 py-1.5 font-medium text-slate-700 hover:text-slate-950 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button type="submit" className="px-4 py-2 text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 rounded-lg cursor-pointer transition-colors duration-100">
+                        Submit Controlled Closure Request
+                      </button>
+                    )}
                   </form>
                 )}
               </div>
@@ -2524,11 +2953,11 @@ export const SettingsView: React.FC<{
       )}
 
       {activeSubReceipt && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast print-modal-overlay">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast print-sheet">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <p className="text-xs font-semibold text-[#0F4C46] uppercase">SchoolHub Subscription Receipt</p>
+                <p className="text-xs font-semibold text-[#0F4C46]">SchoolHub Subscription Receipt</p>
                 <h3 className="text-base font-bold text-slate-950">{school.name}</h3>
               </div>
               <button

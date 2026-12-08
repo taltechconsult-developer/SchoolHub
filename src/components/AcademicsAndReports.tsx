@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Archive,
+  BookOpen,
+  Check,
   CheckCircle2,
+  Download,
   FileCheck2,
   History,
+  LayoutTemplate,
   Lock,
   Pencil,
   Plus,
@@ -15,18 +18,32 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import type {
-  AssessmentComponent,
-  Department,
-  GradeBoundary,
-  ReportCard,
-  School,
-  SchoolClass,
-  Student,
-  StudentScoreRow,
-  Subject,
+import {
+  sortSchoolClasses,
+  type AssessmentComponent,
+  type Department,
+  type GradeBoundary,
+  type ReportCard,
+  type ReportTemplateAccent,
+  type ReportTemplateLayout,
+  type School,
+  type SchoolClass,
+  type SchoolReportTemplate,
+  type Student,
+  type StudentScoreRow,
+  type Subject,
 } from '../shared/types';
 import { apiRequest, canUser, formatShortDate, type WorkspaceData } from '../lib/api';
+import {
+  downloadReportCardsPdf,
+  sanitizePdfFilename,
+  type PrintableReportEntry,
+} from '../lib/pdfReportCard';
+import {
+  REPORT_ACCENT_PALETTES,
+  REPORT_TEMPLATE_PRESETS,
+  resolveReportTemplate,
+} from '../lib/reportTemplates';
 
 interface AcademicsViewProps {
   token: string;
@@ -39,12 +56,12 @@ const inputClass =
 
 export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRefresh }) => {
   const school = data.school!;
-  const departments = data.departments ?? [];
-  const classes = data.classes ?? [];
-  const subjects = data.subjects ?? [];
-  const sessions = data.sessions ?? [];
-  const terms = data.terms ?? [];
-  const staff = data.staff ?? [];
+  const departments = useMemo(() => data.departments ?? [], [data.departments]);
+  const classes = useMemo(() => sortSchoolClasses(data.classes ?? []), [data.classes]);
+  const subjects = useMemo(() => data.subjects ?? [], [data.subjects]);
+  const sessions = useMemo(() => data.sessions ?? [], [data.sessions]);
+  const terms = useMemo(() => data.terms ?? [], [data.terms]);
+  const staff = useMemo(() => data.staff ?? [], [data.staff]);
   const canManage = canUser(data.user, 'academics:manage');
 
   const [tab, setTab] = useState<'classes' | 'subjects' | 'sessions' | 'grading'>('classes');
@@ -105,6 +122,31 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRef
     setPromoAvg(school.promotionMinAverage ?? 50);
     setPromoAttendance(school.promotionMinAttendancePct ?? 75);
   }, [school]);
+
+  useEffect(() => {
+    if (departments.length > 0) {
+      setClsForm((prev) =>
+        prev.departmentId && departments.some((d) => d.id === prev.departmentId)
+          ? prev
+          : { ...prev, departmentId: departments[0].id }
+      );
+      setSubForm((prev) =>
+        prev.departmentId && departments.some((d) => d.id === prev.departmentId)
+          ? prev
+          : { ...prev, departmentId: departments[0].id }
+      );
+    }
+  }, [departments]);
+
+  useEffect(() => {
+    if (sessions.length > 0) {
+      setTermForm((prev) =>
+        prev.sessionId && sessions.some((s) => s.id === prev.sessionId)
+          ? prev
+          : { ...prev, sessionId: sessions.find((s) => s.isCurrent)?.id || sessions[0].id }
+      );
+    }
+  }, [sessions]);
 
   const weightTotal = components.reduce((s, c) => s + Number(c.maxScore || 0), 0);
   const visibleClasses = classes.filter((c) => (showArchived ? true : !c.archived));
@@ -888,8 +930,8 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRef
 
       {/* Edit Department Modal */}
       {editDep && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <h3 className="text-lg font-bold text-slate-950">Edit Department</h3>
             <form
               onSubmit={(e) => {
@@ -938,8 +980,8 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRef
 
       {/* Edit Class Modal */}
       {editClass && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <h3 className="text-lg font-bold text-slate-950">Edit Class</h3>
             <form
               onSubmit={(e) => {
@@ -1019,8 +1061,8 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRef
 
       {/* Edit Subject Modal */}
       {editSubject && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <h3 className="text-lg font-bold text-slate-950">Edit Subject</h3>
             <form
               onSubmit={(e) => {
@@ -1102,138 +1144,318 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({ token, data, onRef
   );
 };
 
-interface PrintableCardSheetProps {
+export const REPORT_PALETTE_CLASSES: Record<
+  ReportTemplateAccent,
+  {
+    bgSolid: string;
+    bgDark: string;
+    bgTint: string;
+    textAccent: string;
+    borderAccent: string;
+    borderSoft: string;
+    pillBg: string;
+    swatchBg: string;
+  }
+> = {
+  emerald: {
+    bgSolid: 'bg-[#0F4C46]',
+    bgDark: 'bg-[#0B3B36]',
+    bgTint: 'bg-[#ECFDF5]',
+    textAccent: 'text-[#0F4C46]',
+    borderAccent: 'border-[#0F4C46]',
+    borderSoft: 'border-[#0F4C46]/25',
+    pillBg: 'bg-[#0F4C46]/10 text-[#0F4C46]',
+    swatchBg: 'bg-[#0F4C46]',
+  },
+  navy: {
+    bgSolid: 'bg-[#1E3A5F]',
+    bgDark: 'bg-[#132742]',
+    bgTint: 'bg-[#EFF6FF]',
+    textAccent: 'text-[#1E3A5F]',
+    borderAccent: 'border-[#1E3A5F]',
+    borderSoft: 'border-[#1E3A5F]/25',
+    pillBg: 'bg-[#1E3A5F]/10 text-[#1E3A5F]',
+    swatchBg: 'bg-[#1E3A5F]',
+  },
+  burgundy: {
+    bgSolid: 'bg-[#6D1D3A]',
+    bgDark: 'bg-[#4E1228]',
+    bgTint: 'bg-[#FDF2F8]',
+    textAccent: 'text-[#6D1D3A]',
+    borderAccent: 'border-[#6D1D3A]',
+    borderSoft: 'border-[#6D1D3A]/25',
+    pillBg: 'bg-[#6D1D3A]/10 text-[#6D1D3A]',
+    swatchBg: 'bg-[#6D1D3A]',
+  },
+  slate: {
+    bgSolid: 'bg-[#1E293B]',
+    bgDark: 'bg-[#0F172A]',
+    bgTint: 'bg-[#F8FAFC]',
+    textAccent: 'text-[#1E293B]',
+    borderAccent: 'border-[#1E293B]',
+    borderSoft: 'border-[#1E293B]/25',
+    pillBg: 'bg-[#1E293B]/10 text-[#1E293B]',
+    swatchBg: 'bg-[#1E293B]',
+  },
+};
+
+export interface PrintableCardSheetProps {
   card: ReportCard;
   school: School;
   student?: Student;
   schoolClass?: SchoolClass;
   sessionName?: string;
   termName?: string;
+  templateOverride?: Partial<SchoolReportTemplate>;
 }
 
-const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
+export const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
   card,
   school,
   student,
   schoolClass,
   sessionName,
   termName,
+  templateOverride,
 }) => {
-  const tpl = school.reportTemplate ?? {
-    layout: 'classic',
-    showClassAverage: true,
-    showTeacherComments: true,
-    showAttendanceSummary: true,
-    showGradingKey: true,
-    principalTitle: 'Principal',
-  };
+  const tpl = resolveReportTemplate(templateOverride ?? school.reportTemplate);
+  const pal = REPORT_PALETTE_CLASSES[tpl.accentColor];
+  const paletteHex = REPORT_ACCENT_PALETTES[tpl.accentColor].hex;
   const activeScale = card.gradingScaleSnapshot ?? school.gradeScale;
   const activeComponents = card.assessmentConfigSnapshot ?? school.assessmentConfig;
-  const isModern = tpl.layout === 'modern';
 
-  return (
-    <div className="space-y-5 break-after-page">
-      <div
-        className={`pb-5 ${
-          isModern
-            ? 'bg-slate-950 text-white p-5 rounded-xl'
-            : 'border-b-2 border-slate-900'
-        }`}
+  const isModern = tpl.layout === 'modern';
+  const isRoyal = tpl.layout === 'royal';
+  const isMinimal = tpl.layout === 'minimal';
+
+  const totalObtained = card.subjects.reduce((sum, s) => sum + Number(s.total || 0), 0);
+  const maxPossible = card.subjects.length * 100;
+  const passedCount = card.subjects.filter((s) => Number(s.total || 0) >= 50).length;
+  const attendancePct =
+    card.attendanceTotalDays > 0
+      ? Math.round((card.attendanceDaysPresent / card.attendanceTotalDays) * 100)
+      : 100;
+
+  const crestBadge = school.logoUrl ? (
+    <img
+      src={school.logoUrl}
+      alt={school.name}
+      className="w-14 h-14 rounded-lg object-contain bg-white p-1 border border-slate-200 shrink-0"
+    />
+  ) : (
+    <svg viewBox="0 0 44 44" className="w-14 h-14 shrink-0" aria-hidden="true">
+      <rect width="44" height="44" rx="10" fill={paletteHex} />
+      <path
+        d="M22 9L33 14V23C33 29.4 28.3 34.4 22 36.2C15.7 34.4 11 29.4 11 23V14L22 9Z"
+        stroke="#FFFFFF"
+        strokeWidth="1.75"
+        fill="none"
+      />
+      <text
+        x="22"
+        y="26.5"
+        textAnchor="middle"
+        fill="#FFFFFF"
+        className="text-[12px] font-bold font-mono"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {school.logoUrl ? (
-              <img
-                src={school.logoUrl}
-                alt={school.name}
-                className="w-12 h-12 rounded-lg object-contain bg-white p-1 border border-slate-200 shrink-0"
-              />
-            ) : (
-              <svg viewBox="0 0 40 40" className="w-12 h-12 shrink-0" aria-hidden="true">
-                <rect width="40" height="40" rx="8" fill="#0F4C46" />
-                <path
-                  d="M20 8L30 12.5V21C30 26.8 25.7 31.3 20 33C14.3 31.3 10 26.8 10 21V12.5L20 8Z"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.75"
-                  fill="none"
-                />
-                <text
-                  x="20"
-                  y="24"
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  className="text-[11px] font-bold font-mono"
-                >
-                  {school.code.slice(0, 2)}
-                </text>
-              </svg>
-            )}
-            <div>
-              <h2 className={`text-xl font-bold uppercase tracking-tight ${isModern ? 'text-white' : 'text-slate-950'}`}>
-                {school.name}
-              </h2>
-              <p className={`text-xs mt-0.5 ${isModern ? 'text-slate-300' : 'text-slate-600'}`}>
-                {school.address}, {school.lga}, {school.state} · {school.phone}
-              </p>
-              <p className={`text-xs italic mt-0.5 ${isModern ? 'text-teal-200' : 'text-slate-500'}`}>
-                "{school.motto}"
+        {school.code.slice(0, 2)}
+      </text>
+    </svg>
+  );
+
+  const innerContent = (
+    <div className="space-y-4">
+      {/* Header per Layout */}
+      {isModern && (
+        <div className={`${pal.bgDark} text-white p-5 sm:p-6 rounded-xl`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              {crestBadge}
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/70">
+                  Official Academic Performance Transcript
+                </p>
+                <h2 className="text-xl font-bold uppercase tracking-tight text-white mt-0.5">
+                  {school.name}
+                </h2>
+                <p className="text-xs text-white/80 mt-0.5">
+                  {school.address}, {school.lga}, {school.state} · {school.phone}
+                </p>
+                <p className="text-xs italic text-white/75 mt-0.5">"{school.motto}"</p>
+              </div>
+            </div>
+            <div className="sm:text-right shrink-0">
+              <span className={`inline-block px-3 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${pal.bgSolid} text-white border border-white/20`}>
+                {termName || 'Terminal'} · {sessionName || ''}
+              </span>
+              <p className="text-[11px] font-mono text-white/70 mt-2">
+                Ref: {card.id} · v{card.version}
               </p>
             </div>
           </div>
-          <div className="sm:text-right">
-            <p className={`text-[11px] font-mono uppercase tracking-wider ${isModern ? 'text-slate-400' : 'text-slate-500'}`}>
-              Transcript ID: {card.id}
-            </p>
-            <p className={`text-xs font-bold uppercase mt-1 ${isModern ? 'text-teal-300' : 'text-[#0F4C46]'}`}>
-              Terminal Academic Report Card
-            </p>
+        </div>
+      )}
+
+      {isRoyal && (
+        <div className={`pb-4 border-b-2 ${pal.borderAccent} text-center space-y-2.5`}>
+          <div className="flex flex-col items-center gap-2">
+            {crestBadge}
+            <div>
+              <h2 className={`text-xl sm:text-2xl font-serif font-bold uppercase tracking-wide ${pal.textAccent}`}>
+                {school.name}
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {school.address}, {school.lga}, {school.state} · {school.phone}
+              </p>
+            </div>
           </div>
+          <div className={`inline-flex items-center gap-2 px-4 py-1 rounded-full text-[11px] font-semibold uppercase tracking-widest ${pal.pillBg} border ${pal.borderSoft}`}>
+            <span>"{school.motto}"</span>
+            <span>·</span>
+            <span>Terminal Academic Certificate</span>
+          </div>
+        </div>
+      )}
+
+      {isMinimal && (
+        <div className={`border-t-4 ${pal.borderAccent} border-b border-slate-300 pt-4 pb-4`}>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <p className={`text-[10px] font-mono uppercase tracking-[0.22em] font-bold ${pal.textAccent}`}>
+                Terminal Academic Transcript
+              </p>
+              <h2 className="text-xl font-bold tracking-tight text-slate-950 mt-0.5">
+                {school.name}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {school.address}, {school.lga}, {school.state} · {school.phone}
+              </p>
+            </div>
+            <div className="sm:text-right text-xs text-slate-600 font-mono">
+              <p className="font-bold text-slate-950">{sessionName} · {termName}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">ID {card.id} · Rev v{card.version}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isModern && !isRoyal && !isMinimal && (
+        <div className={`pb-4 border-b-4 border-double ${pal.borderAccent}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              {crestBadge}
+              <div>
+                <h2 className="text-xl font-bold uppercase tracking-tight text-slate-950">
+                  {school.name}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {school.address}, {school.lga}, {school.state} · {school.phone}
+                </p>
+                <p className="text-xs italic text-slate-500 mt-0.5">"{school.motto}"</p>
+              </div>
+            </div>
+            <div className="sm:text-right">
+              <span className={`inline-block px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${pal.pillBg}`}>
+                Terminal Academic Report Card
+              </span>
+              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mt-1.5">
+                Transcript ID: {card.id} · v{card.version}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Executive Performance KPI Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 print:grid-cols-5 gap-2">
+        <div className={`p-3 rounded-lg ${isModern ? `${pal.bgSolid} text-white` : `${pal.bgTint} border ${pal.borderSoft}`}`}>
+          <p className={`text-[10px] font-semibold uppercase tracking-wider ${isModern ? 'text-white/80' : 'text-slate-600'}`}>
+            Overall Average
+          </p>
+          <p className={`text-lg font-mono font-bold mt-0.5 ${isModern ? 'text-white' : pal.textAccent}`}>
+            {card.overallAverage}%
+          </p>
+        </div>
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Total Score</p>
+          <p className="text-base font-mono font-bold text-slate-950 mt-0.5">
+            {totalObtained.toFixed(0)} <span className="text-xs font-normal text-slate-500">/ {maxPossible}</span>
+          </p>
+        </div>
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Class Position</p>
+          <p className="text-base font-mono font-bold text-slate-950 mt-0.5">
+            {school.showClassPosition && card.positionInClass
+              ? `${card.positionInClass} / ${card.totalStudentsInClass}`
+              : '—'}
+          </p>
+        </div>
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Subjects Passed</p>
+          <p className="text-base font-mono font-bold text-slate-950 mt-0.5">
+            {passedCount} <span className="text-xs font-normal text-slate-500">/ {card.subjects.length}</span>
+          </p>
+        </div>
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 col-span-2 sm:col-span-1 print:col-span-1">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Attendance</p>
+          <p className="text-base font-mono font-bold text-slate-950 mt-0.5">
+            {tpl.showAttendanceSummary ? `${attendancePct}%` : 'Hidden'}
+          </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden text-xs">
-        <div className="bg-slate-50 p-3">
-          <p className="text-slate-500">Student Name</p>
+      {/* Student Academic Dossier */}
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-px ${
+          isMinimal ? 'bg-slate-200 border-y border-slate-300' : 'bg-slate-200 border border-slate-200 rounded-lg overflow-hidden'
+        } text-xs`}
+      >
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Student Name</p>
           <p className="font-bold text-slate-950 mt-0.5">{student?.fullName || card.studentId}</p>
         </div>
-        <div className="bg-slate-50 p-3">
-          <p className="text-slate-500">Admission No</p>
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Admission No</p>
           <p className="font-mono font-semibold text-slate-950 mt-0.5">{student?.admissionNo || '—'}</p>
         </div>
-        <div className="bg-slate-50 p-3">
-          <p className="text-slate-500">Class & Arm</p>
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Class &amp; Arm</p>
           <p className="font-semibold text-slate-950 mt-0.5">
-            {schoolClass?.name || card.classId} · Arm {card.arm}
+            {schoolClass?.name || card.classId} · {card.arm}
           </p>
         </div>
-        <div className="bg-slate-50 p-3">
-          <p className="text-slate-500">Session & Term</p>
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Session &amp; Term</p>
           <p className="font-semibold text-slate-950 mt-0.5">
             {sessionName} · {termName}
           </p>
         </div>
-        {tpl.showAttendanceSummary && (
-          <div className="bg-slate-50 p-3">
-            <p className="text-slate-500">Attendance</p>
-            <p className="font-mono font-semibold text-slate-950 mt-0.5">
-              {card.attendanceDaysPresent} / {card.attendanceTotalDays} days
-            </p>
-          </div>
-        )}
-        <div className="bg-slate-50 p-3">
-          <p className="text-slate-500">Overall Average</p>
-          <p className="font-mono font-bold text-[#0F4C46] mt-0.5">
-            {card.overallAverage}%
-            {school.showClassPosition && card.positionInClass
-              ? ` · Pos ${card.positionInClass}/${card.totalStudentsInClass}`
-              : ''}
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Days Present</p>
+          <p className="font-mono font-semibold text-slate-950 mt-0.5">
+            {tpl.showAttendanceSummary ? `${card.attendanceDaysPresent} / ${card.attendanceTotalDays} days` : '—'}
+          </p>
+        </div>
+        <div className="bg-white p-2.5 sm:p-3">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Result Status</p>
+          <p className={`font-semibold mt-0.5 ${card.status === 'Published' ? 'text-emerald-700' : pal.textAccent}`}>
+            {card.status} (v{card.version})
           </p>
         </div>
       </div>
 
-      <div className="border border-slate-300 rounded-lg overflow-x-auto">
-        <table className="w-full min-w-[580px] text-xs">
-          <thead className="bg-slate-100 border-b border-slate-300 text-slate-700">
+      {/* Academic Performance Table */}
+      <div className={`${isMinimal ? 'border-y border-slate-300' : 'border border-slate-300 rounded-lg'} overflow-x-auto print:overflow-visible`}>
+        <table className="w-full min-w-[580px] print:min-w-0 text-xs">
+          <thead
+            className={
+              isModern
+                ? `${pal.bgSolid} text-white`
+                : isMinimal
+                ? 'bg-white border-b-2 border-slate-900 text-slate-800'
+                : `${pal.bgTint} border-b border-slate-300 ${pal.textAccent}`
+            }
+          >
             <tr>
               <th className="py-2.5 px-3 text-left font-bold">Subject</th>
               {activeComponents.map((c) => (
@@ -1249,10 +1471,10 @@ const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
           </thead>
           <tbody className="divide-y divide-slate-200">
             {card.subjects.map((subj) => (
-              <tr key={subj.subjectId} className="even:bg-slate-50/60">
+              <tr key={subj.subjectId} className={isMinimal ? 'bg-white' : 'even:bg-slate-50/75'}>
                 <td className="py-2 px-3 font-semibold text-slate-950">{subj.subjectName}</td>
                 {activeComponents.map((c) => (
-                  <td key={c.id} className="py-2 px-2 text-right font-mono tabular-nums">
+                  <td key={c.id} className="py-2 px-2 text-right font-mono tabular-nums text-slate-700">
                     {subj.scores[c.id] ?? 0}
                   </td>
                 ))}
@@ -1264,8 +1486,10 @@ const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
                     {subj.classAverage}
                   </td>
                 )}
-                <td className="py-2 px-2 text-center font-mono font-bold text-[#0F4C46]">
-                  {subj.grade}
+                <td className="py-2 px-2 text-center">
+                  <span className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded font-mono font-bold text-[11px] ${pal.pillBg}`}>
+                    {subj.grade}
+                  </span>
                 </td>
                 <td className="py-2 px-3 text-slate-700">{subj.remark}</td>
               </tr>
@@ -1275,8 +1499,8 @@ const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
       </div>
 
       {tpl.showGradingKey && (
-        <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
-          <span className="font-semibold text-slate-800">Grading Key:</span>
+        <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className={`font-bold uppercase tracking-wider text-[10px] ${pal.textAccent}`}>Grading Scale:</span>
           {activeScale.map((g) => (
             <span key={g.id} className="font-mono">
               <strong className="text-slate-900">{g.grade}</strong> ({g.minScore}–{g.maxScore})
@@ -1286,41 +1510,88 @@ const PrintableCardSheet: React.FC<PrintableCardSheetProps> = ({
       )}
 
       {tpl.showTeacherComments && (
-        <div className="grid sm:grid-cols-2 gap-4 text-xs">
-          <div className="p-3.5 border border-slate-200 rounded-lg">
-            <p className="font-semibold text-slate-500 mb-1">Class Teacher Remark</p>
-            <p className="text-slate-950 leading-relaxed">{card.classTeacherComment}</p>
+        <div className="grid sm:grid-cols-2 print:grid-cols-2 gap-3.5 text-xs">
+          <div className={`p-3.5 rounded-lg border border-slate-200 bg-white ${isModern ? `border-l-4 ${pal.borderAccent}` : ''}`}>
+            <p className={`text-[10px] uppercase tracking-wider font-bold mb-1 ${pal.textAccent}`}>
+              Class Teacher Remark
+            </p>
+            <p className="text-slate-900 leading-relaxed">{card.classTeacherComment}</p>
           </div>
-          <div className="p-3.5 border border-slate-200 rounded-lg">
-            <p className="font-semibold text-slate-500 mb-1">{tpl.principalTitle} Remark</p>
-            <p className="text-slate-950 leading-relaxed">{card.principalComment}</p>
+          <div className={`p-3.5 rounded-lg border border-slate-200 bg-white ${isModern ? `border-l-4 ${pal.borderAccent}` : ''}`}>
+            <p className={`text-[10px] uppercase tracking-wider font-bold mb-1 ${pal.textAccent}`}>
+              {tpl.principalTitle} Remark
+            </p>
+            <p className="text-slate-900 leading-relaxed">{card.principalComment}</p>
           </div>
         </div>
       )}
 
-      <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-xs text-slate-600">
-        <div>
-          <p>{school.reportFooterNote}</p>
-          {card.publishedAt && (
+      {/* Official Attestation & Dual Signatories */}
+      <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-5 text-xs text-slate-600">
+        <div className="max-w-md">
+          <p className="text-slate-700">{school.reportFooterNote}</p>
+          {card.publishedAt ? (
             <p className="mt-1 font-semibold text-emerald-800">
-              Officially Approved by {card.approvedBy} · Published by {card.publishedBy} on{' '}
+              Verified &amp; Approved by {card.approvedBy} · Published by {card.publishedBy} on{' '}
               {formatShortDate(card.publishedAt)}
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] font-mono text-slate-400">
+              Generated Draft · Pending final management publication seal
             </p>
           )}
         </div>
-        <div className="sm:text-right shrink-0">
-          <div className="w-40 border-b border-slate-400 pb-1 sm:ml-auto" />
-          <p className="mt-1 font-semibold text-slate-700">{tpl.principalTitle} Signature & Stamp</p>
+        <div className="flex flex-wrap sm:flex-nowrap items-end gap-6 shrink-0">
+          <div>
+            <div className="w-36 border-b border-slate-400 pb-1" />
+            <p className="mt-1 text-[11px] font-semibold text-slate-700">Class Teacher Sign</p>
+          </div>
+          <div>
+            <div className={`w-40 border-b ${pal.borderAccent} pb-1`} />
+            <p className={`mt-1 text-[11px] font-semibold ${pal.textAccent}`}>
+              {tpl.principalTitle} Sign &amp; Stamp
+            </p>
+          </div>
         </div>
       </div>
     </div>
   );
+
+  if (isRoyal) {
+    return (
+      <div className={`border-2 ${pal.borderAccent} p-1.5 rounded-xl bg-white`}>
+        <div className={`border ${pal.borderSoft} p-4 sm:p-5 rounded-lg bg-white`}>
+          {innerContent}
+        </div>
+      </div>
+    );
+  }
+
+  return innerContent;
 };
 
 interface ReportCardsViewProps {
   token: string;
   data: WorkspaceData;
   onRefresh: () => Promise<void>;
+}
+
+const STREAM_NAMED_ARMS = new Set(['Science', 'Arts', 'Commercial']);
+
+function matchesSubjectArm(sub: Subject, arm: string): boolean {
+  if (!sub.arms || sub.arms.length === 0) return true;
+  if (!STREAM_NAMED_ARMS.has(arm)) return true;
+  return sub.arms.includes(arm);
+}
+
+type ScoreLevelFilter = 'all' | 'early' | 'primary' | 'jss' | 'sss';
+
+function getClassLevelBucket(className: string): Exclude<ScoreLevelFilter, 'all'> {
+  const n = className.toLowerCase();
+  if (n.includes('creche') || n.includes('nursery') || n.startsWith('kg')) return 'early';
+  if (n.includes('primary')) return 'primary';
+  if (n.includes('jss')) return 'jss';
+  return 'sss';
 }
 
 export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, onRefresh }) => {
@@ -1331,16 +1602,27 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   const canApprove = canUser(user, 'reports:approve');
   const canPublish = canUser(user, 'reports:publish');
   const canReopen = canUser(user, 'reports:reopen');
+  const canManageSettings = canUser(user, 'settings:manage');
 
-  const classes = (data.classes ?? []).filter((c) => !c.archived);
-  const subjects = (data.subjects ?? []).filter((s) => !s.archived);
-  const sessions = data.sessions ?? [];
-  const terms = data.terms ?? [];
-  const students = data.students ?? [];
-  const assignments = data.teacherAssignments ?? [];
-  const submissions = data.scoreSubmissions ?? [];
-  const reportCards = data.reportCards ?? [];
-  const isClassTeacher = classes.some((c) => c.classTeacherId === user.id);
+  const classes = useMemo(
+    () => sortSchoolClasses((data.classes ?? []).filter((c) => !c.archived)),
+    [data.classes]
+  );
+  const subjects = useMemo(
+    () => (data.subjects ?? []).filter((s) => !s.archived),
+    [data.subjects]
+  );
+  const sessions = useMemo(() => data.sessions ?? [], [data.sessions]);
+  const terms = useMemo(() => data.terms ?? [], [data.terms]);
+  const students = useMemo(() => data.students ?? [], [data.students]);
+  const assignments = useMemo(() => data.teacherAssignments ?? [], [data.teacherAssignments]);
+  const submissions = useMemo(() => data.scoreSubmissions ?? [], [data.scoreSubmissions]);
+  const reportCards = useMemo(() => data.reportCards ?? [], [data.reportCards]);
+  const isClassTeacher = useMemo(
+    () => classes.some((c) => c.classTeacherId === user.id),
+    [classes, user.id]
+  );
+  const isScopedTeacher = isTeacher && !canReview;
 
   const defaultSession = sessions.find((s) => s.isCurrent) || sessions[0];
   const defaultTerm = terms.find((t) => t.isCurrent) || terms[0];
@@ -1348,47 +1630,143 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   const [selectedSessionId, setSelectedSessionId] = useState(defaultSession?.id || '');
   const [selectedTermId, setSelectedTermId] = useState(defaultTerm?.id || '');
   const [tab, setTab] = useState<'entry' | 'review' | 'reports'>(
-    isTeacher ? 'entry' : 'review'
+    isTeacher ? 'entry' : canReview ? 'review' : canApprove || isClassTeacher ? 'reports' : 'entry'
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const activeSession = sessions.find((s) => s.id === selectedSessionId) || defaultSession;
-  const sessionTerms = terms.filter((t) => t.sessionId === activeSession?.id);
+  const sessionTerms = useMemo(
+    () => terms.filter((t) => t.sessionId === activeSession?.id),
+    [terms, activeSession]
+  );
   const activeTerm = sessionTerms.find((t) => t.id === selectedTermId) || sessionTerms[0] || defaultTerm;
 
+  const [showCrossStreamSubjects, setShowCrossStreamSubjects] = useState(false);
+  const [levelFilter, setLevelFilter] = useState<ScoreLevelFilter>('all');
+  const [subjectPopupOpen, setSubjectPopupOpen] = useState(true);
+
   const selectablePairs = useMemo(() => {
-    if (isTeacher) {
-      return assignments.map((a) => ({
-        key: `${a.classId}::${a.arm}::${a.subjectId}`,
-        classId: a.classId,
-        arm: a.arm,
-        subjectId: a.subjectId,
-        label: `${classes.find((c) => c.id === a.classId)?.name || ''} ${a.arm} — ${
-          subjects.find((s) => s.id === a.subjectId)?.name || ''
-        }`,
-      }));
+    if (isScopedTeacher) {
+      return assignments.map((a) => {
+        const clsName = classes.find((c) => c.id === a.classId)?.name || '';
+        const sub = subjects.find((s) => s.id === a.subjectId);
+        return {
+          key: `${a.classId}::${a.arm}::${a.subjectId}`,
+          classId: a.classId,
+          arm: a.arm,
+          subjectId: a.subjectId,
+          subjectCode: sub?.code || '',
+          subjectName: sub?.name || '',
+          arms: sub?.arms,
+          label: `${clsName} ${a.arm} — ${sub?.name || ''}`,
+        };
+      });
     }
-    const pairs: { key: string; classId: string; arm: string; subjectId: string; label: string }[] = [];
+    const pairs: {
+      key: string;
+      classId: string;
+      arm: string;
+      subjectId: string;
+      subjectCode: string;
+      subjectName: string;
+      arms?: string[];
+      label: string;
+    }[] = [];
     for (const c of classes) {
       for (const arm of c.arms) {
-        for (const sub of subjects.filter((s) => s.classIds.includes(c.id))) {
+        for (const sub of subjects.filter(
+          (s) => s.classIds.includes(c.id) && (showCrossStreamSubjects || matchesSubjectArm(s, arm))
+        )) {
           pairs.push({
             key: `${c.id}::${arm}::${sub.id}`,
             classId: c.id,
             arm,
             subjectId: sub.id,
+            subjectCode: sub.code,
+            subjectName: sub.name,
+            arms: sub.arms,
             label: `${c.name} ${arm} — ${sub.name}`,
           });
         }
       }
     }
     return pairs;
-  }, [isTeacher, assignments, classes, subjects]);
+  }, [isScopedTeacher, assignments, classes, subjects, showCrossStreamSubjects]);
 
   const [selectedPairKey, setSelectedPairKey] = useState(selectablePairs[0]?.key || '');
   const activePair = selectablePairs.find((p) => p.key === selectedPairKey) || selectablePairs[0];
+  const activePairKey = activePair?.key || '';
+  const activeClassId = activePair?.classId || '';
+  const activeArm = activePair?.arm || '';
+
+  const entryClasses = useMemo(() => {
+    const allowedClassIds = new Set(selectablePairs.map((p) => p.classId));
+    return classes.filter(
+      (c) =>
+        allowedClassIds.has(c.id) &&
+        (levelFilter === 'all' || getClassLevelBucket(c.name) === levelFilter)
+    );
+  }, [classes, selectablePairs, levelFilter]);
+
+  const activeEntryClass = classes.find((c) => c.id === activeClassId);
+  const availableArmsForActiveClass = useMemo(() => {
+    if (!activeEntryClass) return [];
+    if (isScopedTeacher) {
+      return activeEntryClass.arms.filter((arm) =>
+        selectablePairs.some((p) => p.classId === activeEntryClass.id && p.arm === arm)
+      );
+    }
+    return activeEntryClass.arms;
+  }, [activeEntryClass, isScopedTeacher, selectablePairs]);
+
+  const activeClassArmSubjects = useMemo(
+    () =>
+      selectablePairs.filter(
+        (p) => p.classId === activeClassId && p.arm === activeArm
+      ),
+    [selectablePairs, activeClassId, activeArm]
+  );
+
+  const selectLevelInEditor = (nextLevel: ScoreLevelFilter) => {
+    setLevelFilter(nextLevel);
+    setSubjectPopupOpen(true);
+    setError(null);
+    setNotice(null);
+    if (nextLevel === 'all') return;
+    const firstClass = classes.find(
+      (c) =>
+        getClassLevelBucket(c.name) === nextLevel &&
+        selectablePairs.some((p) => p.classId === c.id)
+    );
+    if (firstClass) {
+      const firstPair = selectablePairs.find((p) => p.classId === firstClass.id);
+      if (firstPair) setSelectedPairKey(firstPair.key);
+    }
+  };
+
+  const selectClassInEditor = (classId: string) => {
+    const firstPair = selectablePairs.find((p) => p.classId === classId);
+    if (firstPair) {
+      setSelectedPairKey(firstPair.key);
+    }
+    setSubjectPopupOpen(true);
+    setError(null);
+    setNotice(null);
+  };
+
+  const selectArmInEditor = (arm: string) => {
+    const firstPair = selectablePairs.find(
+      (p) => p.classId === activeClassId && p.arm === arm
+    );
+    if (firstPair) {
+      setSelectedPairKey(firstPair.key);
+    }
+    setSubjectPopupOpen(true);
+    setError(null);
+    setNotice(null);
+  };
 
   const termSubmissions = useMemo(
     () =>
@@ -1406,6 +1784,14 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
     [reportCards, activeSession, activeTerm]
   );
 
+  const publishedStudentIds = useMemo(
+    () =>
+      new Set(
+        termReportCards.filter((r) => r.status === 'Published').map((r) => r.studentId)
+      ),
+    [termReportCards]
+  );
+
   const activeSubmission = useMemo(() => {
     if (!activePair || !activeSession || !activeTerm) return undefined;
     return termSubmissions.find(
@@ -1417,24 +1803,66 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   }, [activePair, termSubmissions, activeSession, activeTerm]);
 
   const [draftRows, setDraftRows] = useState<StudentScoreRow[]>([]);
+  const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
+  const [scoreErrors, setScoreErrors] = useState<Record<string, string>>({});
+
+  const activeSubmissionSyncKey = activeSubmission
+    ? `${activeSubmission.id}:${activeSubmission.status}:${activeSubmission.rows.length}:${activeSubmission.submittedAt || ''}:${activeSubmission.reviewedAt || ''}`
+    : 'none';
+  const activeStudentIdsKey = useMemo(
+    () =>
+      students
+        .filter((s) => s.classId === activeClassId && s.arm === activeArm && s.status === 'Active')
+        .map((s) => s.id)
+        .join(','),
+    [students, activeClassId, activeArm]
+  );
+  const assessmentKey = useMemo(
+    () => school.assessmentConfig.map((c) => `${c.id}:${c.maxScore}`).join('|'),
+    [school.assessmentConfig]
+  );
 
   useEffect(() => {
-    if (!activePair) {
-      setDraftRows([]);
+    if (!activePairKey) {
+      setDraftRows((prev) => (prev.length === 0 ? prev : []));
+      setScoreInputs((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      setScoreErrors((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       return;
     }
     const classStudents = students.filter(
-      (s) => s.classId === activePair.classId && s.arm === activePair.arm && s.status === 'Active'
+      (s) => s.classId === activeClassId && s.arm === activeArm && s.status === 'Active'
     );
+    const initialInputStrings: Record<string, string> = {};
     const nextRows = classStudents.map((stu) => {
       const existing = activeSubmission?.rows.find((r) => r.studentId === stu.id);
-      if (existing) return { ...existing, scores: { ...existing.scores } };
-      const blankScores: Record<string, number> = {};
-      for (const comp of school.assessmentConfig) blankScores[comp.id] = 0;
-      return { studentId: stu.id, scores: blankScores, total: 0, teacherComment: '' };
+      const scoresMap: Record<string, number> = {};
+      let rowTotal = 0;
+      for (const comp of school.assessmentConfig) {
+        const val = existing ? Number(existing.scores?.[comp.id] ?? 0) : 0;
+        scoresMap[comp.id] = val;
+        rowTotal += val;
+        initialInputStrings[`${stu.id}::${comp.id}`] = String(val);
+      }
+      return {
+        studentId: stu.id,
+        scores: scoresMap,
+        total: Number(rowTotal.toFixed(1)),
+        teacherComment: existing?.teacherComment || '',
+      };
     });
     setDraftRows(nextRows);
-  }, [activePair, activeSubmission, students, school.assessmentConfig]);
+    setScoreInputs(initialInputStrings);
+    setScoreErrors((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+  }, [
+    activePairKey,
+    activeClassId,
+    activeArm,
+    activeSession?.id,
+    activeTerm?.id,
+    activeSubmissionSyncKey,
+    activeStudentIdsKey,
+    assessmentKey,
+  ]);
 
   const [genClassId, setGenClassId] = useState(classes[0]?.id || '');
   const [genArm, setGenArm] = useState(classes[0]?.arms[0] || 'A');
@@ -1446,14 +1874,47 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   const [reopenTarget, setReopenTarget] = useState<ReportCard | null>(null);
   const [reopenReason, setReopenReason] = useState('');
   const [commentEdit, setCommentEdit] = useState({ classTeacherComment: '', principalComment: '' });
+  const [printFeedback, setPrintFeedback] = useState<string | null>(null);
+  const resolvedSchoolTemplate = useMemo(
+    () => resolveReportTemplate(school.reportTemplate),
+    [school.reportTemplate]
+  );
+  const [previewTemplate, setPreviewTemplate] = useState<Required<SchoolReportTemplate>>(
+    resolvedSchoolTemplate
+  );
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  useEffect(() => {
+    if (classes.length === 0) return;
+    const valid = classes.find((c) => c.id === genClassId);
+    if (!valid) {
+      setGenClassId(classes[0].id);
+      setGenArm(classes[0].arms[0] || 'A');
+    } else if (!valid.arms.includes(genArm)) {
+      const nextArm = valid.arms[0] || 'A';
+      if (genArm !== nextArm) {
+        setGenArm(nextArm);
+      }
+    }
+  }, [classes, genClassId, genArm]);
 
   const isSubmissionLocked = activeSubmission?.status === 'Approved';
 
-  const lookupGrade = (score: number) =>
-    school.gradeScale.find((g) => score >= g.minScore && score <= g.maxScore)?.grade || '—';
+  const lookupGrade = (score: number) => {
+    const normalized =
+      (school.roundingRule || 'one_decimal') === 'one_decimal'
+        ? Number(score.toFixed(1))
+        : Math.round(score);
+    const sorted = [...school.gradeScale].sort((a, b) => b.minScore - a.minScore);
+    return (
+      sorted.find((g) => normalized >= g.minScore && normalized <= g.maxScore + 0.99)?.grade || '—'
+    );
+  };
 
   const missingSubjectChecklist = useMemo(() => {
-    const classSubjects = subjects.filter((s) => s.classIds.includes(genClassId));
+    const classSubjects = subjects.filter(
+      (s) => s.classIds.includes(genClassId) && matchesSubjectArm(s, genArm)
+    );
     return classSubjects.map((sub) => {
       const match = termSubmissions.find(
         (sb) => sb.classId === genClassId && sb.arm === genArm && sb.subjectId === sub.id
@@ -1467,19 +1928,54 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   }, [subjects, genClassId, genArm, termSubmissions]);
 
   const handleScoreChange = (studentId: string, compId: string, rawVal: string, max: number) => {
-    const num = Math.max(0, Math.min(max, Number(rawVal) || 0));
+    if (rawVal !== '' && !/^\d*\.?\d{0,2}$/.test(rawVal)) {
+      return;
+    }
+    const key = `${studentId}::${compId}`;
+    setScoreInputs((prev) => ({ ...prev, [key]: rawVal }));
+
+    const parsed = rawVal === '' || rawVal === '.' ? 0 : Number(rawVal);
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > max) {
+      setScoreErrors((prev) => ({ ...prev, [key]: `Max ${max}` }));
+      return;
+    }
+
+    setScoreErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+
     setDraftRows((prev) =>
       prev.map((row) => {
         if (row.studentId !== studentId) return row;
-        const nextScores = { ...row.scores, [compId]: num };
-        const total = school.assessmentConfig.reduce((s, c) => s + (nextScores[c.id] || 0), 0);
+        const nextScores = { ...row.scores, [compId]: parsed };
+        const total = Number(
+          school.assessmentConfig.reduce((s, c) => s + (nextScores[c.id] || 0), 0).toFixed(1)
+        );
         return { ...row, scores: nextScores, total };
       })
     );
   };
 
+  const handleScoreBlur = (studentId: string, compId: string) => {
+    const key = `${studentId}::${compId}`;
+    if (scoreErrors[key]) return;
+    const raw = scoreInputs[key];
+    if (raw === '' || raw === '.' || raw === undefined) {
+      setScoreInputs((prev) => ({ ...prev, [key]: '0' }));
+    } else if (raw.endsWith('.')) {
+      setScoreInputs((prev) => ({ ...prev, [key]: raw.slice(0, -1) || '0' }));
+    }
+  };
+
   const handleSaveScores = async (submit: boolean) => {
     if (!activePair || !activeSession || !activeTerm) return;
+    if (Object.keys(scoreErrors).length > 0) {
+      setError('Please correct highlighted scores that exceed component maximums before saving.');
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -1597,6 +2093,7 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
 
   const handleSaveComments = async (cardId: string) => {
     setBusy(true);
+    setError(null);
     try {
       const res = await apiRequest<{ reportCard: ReportCard }>(
         `/api/report-cards/${cardId}/comments`,
@@ -1638,6 +2135,80 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
   const bulkPrintableCards = termReportCards.filter(
     (c) => c.classId === genClassId && c.arm === genArm
   );
+
+  const buildPrintableEntry = (card: ReportCard): PrintableReportEntry => ({
+    card,
+    school,
+    student: students.find((s) => s.id === card.studentId),
+    schoolClass: classes.find((c) => c.id === card.classId),
+    sessionName: sessions.find((s) => s.id === card.sessionId)?.name,
+    termName: terms.find((t) => t.id === card.termId)?.name,
+  });
+
+  const handleDownloadPdf = (
+    cardsToExport: ReportCard[],
+    filenameBase: string,
+    templateToUse?: Partial<SchoolReportTemplate>
+  ) => {
+    setPrintFeedback(null);
+    try {
+      const entries = cardsToExport.map(buildPrintableEntry);
+      downloadReportCardsPdf(
+        entries,
+        sanitizePdfFilename(filenameBase),
+        templateToUse ?? previewTemplate
+      );
+      setPrintFeedback(
+        `PDF downloaded (${entries.length} report card${entries.length === 1 ? '' : 's'}) using ${
+          REPORT_TEMPLATE_PRESETS.find((p) => p.id === (templateToUse?.layout ?? previewTemplate.layout))?.name ||
+          'Selected Template'
+        }.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to generate PDF file.');
+    }
+  };
+
+  const handleSavePreviewTemplateDefault = async () => {
+    if (!canManageSettings) return;
+    setSavingTemplate(true);
+    setPrintFeedback(null);
+    try {
+      await apiRequest('/api/school/settings', {
+        method: 'PATCH',
+        token,
+        body: { reportTemplate: previewTemplate },
+      });
+      await onRefresh();
+      setPrintFeedback('Saved selected layout and accent colour as the school-wide report card default.');
+    } catch (err) {
+      setPrintFeedback(err instanceof Error ? err.message : 'Could not save report template.');
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handlePrintSheet = () => {
+    const inEmbeddedFrame = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+    try {
+      window.print();
+    } catch {
+      // Browser blocked print inside sandboxed frame
+    }
+
+    if (inEmbeddedFrame) {
+      setPrintFeedback(
+        'Embedded preview frames often block the browser Print dialog — use Download PDF to save the official A4 PDF directly, or open the app in its own browser tab to print.'
+      );
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -1730,41 +2301,235 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
       {/* Score Entry View */}
       {tab === 'entry' && (
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] no-print">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div className="flex-1">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Class & Subject ({activeSession?.name} · {activeTerm?.name})
-              </label>
-              <select
-                value={activePair?.key || ''}
-                onChange={(e) => setSelectedPairKey(e.target.value)}
-                className="w-full max-w-md px-3 py-2 text-sm font-medium border border-slate-300 rounded-lg bg-white"
-              >
-                {selectablePairs.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {selectablePairs.length === 0 ? (
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5">
+              No class-subject allocations are assigned to your profile yet. Ask School Management to allocate your subjects in Staff &amp; Roles.
+            </p>
+          ) : (
+            <div className="space-y-4 border-b border-slate-100 pb-4">
+              {/* School Level Filter Tabs + Submission Status */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All Classes' },
+                      { id: 'early', label: 'Creche & Nursery' },
+                      { id: 'primary', label: 'Primary 1–6' },
+                      { id: 'jss', label: 'JSS 1–3' },
+                      { id: 'sss', label: 'SSS 1–3' },
+                    ] as { id: ScoreLevelFilter; label: string }[]
+                  ).map((lvl) => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => selectLevelInEditor(lvl.id)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                        levelFilter === lvl.id
+                          ? 'bg-[#0F4C46] text-white border-[#0F4C46]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="text-sm">
-              <p className="text-xs text-slate-500">Submission Status</p>
-              <p
-                className={`font-semibold ${
-                  activeSubmission?.status === 'Approved'
-                    ? 'text-emerald-700'
-                    : activeSubmission?.status === 'Returned'
-                    ? 'text-red-700'
-                    : activeSubmission?.status === 'Submitted'
-                    ? 'text-[#0F4C46]'
-                    : 'text-slate-700'
-                }`}
-              >
-                {activeSubmission?.status || 'Not Started'}
-              </p>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSubjectPopupOpen((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-[#0F4C46] bg-[#0F4C46]/8 border border-[#0F4C46]/25 rounded-lg hover:bg-[#0F4C46]/15 cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    {subjectPopupOpen ? 'Hide Subject Picker' : `Browse Subjects (${activeClassArmSubjects.length})`}
+                  </button>
+                  <div className="text-right">
+                    <span className="text-slate-500 mr-1.5">Status:</span>
+                    <span
+                      className={`font-bold ${
+                        activeSubmission?.status === 'Approved'
+                          ? 'text-emerald-700'
+                          : activeSubmission?.status === 'Returned'
+                          ? 'text-red-700'
+                          : activeSubmission?.status === 'Submitted'
+                          ? 'text-[#0F4C46]'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      {activeSubmission?.status || 'Not Started'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Class Pills (Creche -> SSS 3) */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    1. Select Class ({entryClasses.length} available)
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {activeSession?.name} · {activeTerm?.name}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {entryClasses.map((cls) => {
+                    const isSelected = cls.id === activeClassId;
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => selectClassInEditor(cls.id)}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-slate-950 text-white border-slate-950 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400 hover:bg-slate-50'
+                        }`}
+                      >
+                        {cls.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Arm / Stream Selector (includes Science, Arts, Commercial for SSS 1-3) */}
+              {activeEntryClass && availableArmsForActiveClass.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                      2. Arm / Stream:
+                    </span>
+                    {availableArmsForActiveClass.map((arm) => {
+                      const active = arm === activeArm;
+                      return (
+                        <button
+                          key={arm}
+                          type="button"
+                          onClick={() => selectArmInEditor(arm)}
+                          className={`px-3 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0F4C46] text-white border-[#0F4C46]'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {STREAM_NAMED_ARMS.has(arm) ? arm : `Arm ${arm}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {!isScopedTeacher &&
+                    getClassLevelBucket(activeEntryClass.name) === 'sss' && (
+                      <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={showCrossStreamSubjects}
+                          onChange={(e) => setShowCrossStreamSubjects(e.target.checked)}
+                        />
+                        Include cross-stream SSS electives
+                      </label>
+                    )}
+                </div>
+              )}
+
+              {/* Pop-up Subject Selector Grid for Selected Class & Arm */}
+              {subjectPopupOpen && (
+                <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <div>
+                      <p className="text-xs font-bold text-slate-950">
+                        3. Related Subjects for {activeEntryClass?.name || 'Class'}{' '}
+                        {activeArm ? (STREAM_NAMED_ARMS.has(activeArm) ? `(${activeArm})` : `· Arm ${activeArm}`) : ''}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Click any subject card below to load its student score sheet.
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-mono font-semibold text-[#0F4C46]">
+                      {activeClassArmSubjects.length} subject{activeClassArmSubjects.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {activeClassArmSubjects.map((pair) => {
+                      const subMatch = termSubmissions.find(
+                        (s) =>
+                          s.classId === pair.classId &&
+                          s.arm === pair.arm &&
+                          s.subjectId === pair.subjectId
+                      );
+                      const status = subMatch?.status || 'Not Started';
+                      const isCurrent = pair.key === activePair?.key;
+                      return (
+                        <button
+                          key={pair.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPairKey(pair.key);
+                            setError(null);
+                            setNotice(null);
+                          }}
+                          className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                            isCurrent
+                              ? 'bg-[#0F4C46] text-white border-[#0F4C46] shadow-xs'
+                              : 'bg-white text-slate-900 border-slate-200 hover:border-[#0F4C46]/50 hover:bg-[#0F4C46]/4'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate">{pair.subjectName}</p>
+                            <p className={`text-[10px] font-mono mt-0.5 ${isCurrent ? 'text-white/80' : 'text-slate-500'}`}>
+                              {pair.subjectCode}
+                              {pair.arms && pair.arms.length > 0 ? ` · ${pair.arms.join('/')}` : ' · Core'}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${
+                              isCurrent
+                                ? 'bg-white/20 text-white'
+                                : status === 'Approved'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : status === 'Submitted'
+                                ? 'bg-teal-50 text-[#0F4C46]'
+                                : status === 'Returned'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Quick-Jump Dropdown */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <div className="text-xs text-slate-600">
+                  Editing Sheet:{' '}
+                  <strong className="text-slate-950">{activePair?.label || '—'}</strong>
+                </div>
+                <select
+                  aria-label="Quick select class and subject"
+                  value={activePair?.key || ''}
+                  onChange={(e) => {
+                    setSelectedPairKey(e.target.value);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="w-full sm:w-80 px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white"
+                >
+                  {selectablePairs.map((p) => (
+                    <option key={p.key} value={p.key}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           {activeSubmission?.status === 'Returned' && activeSubmission.returnReason && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-900 flex items-start gap-2.5">
@@ -1785,88 +2550,141 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
             </div>
           )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                <tr>
-                  <th className="py-2.5 px-3">Student</th>
-                  {school.assessmentConfig.map((c) => (
-                    <th key={c.id} className="py-2.5 px-3 text-right whitespace-nowrap">
-                      {c.name} ({c.maxScore})
-                    </th>
-                  ))}
-                  <th className="py-2.5 px-3 text-right">Total (100)</th>
-                  <th className="py-2.5 px-3 text-center">Grade</th>
-                  <th className="py-2.5 px-3">Subject Remark / Comment</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {draftRows.map((row) => {
-                  const stu = students.find((s) => s.id === row.studentId);
-                  return (
-                    <tr key={row.studentId} className="hover:bg-slate-50/75 transition-colors">
-                      <td className="py-2.5 px-3">
-                        <p className="font-semibold text-slate-950">{stu?.fullName || row.studentId}</p>
-                        <p className="text-xs font-mono text-slate-500">{stu?.admissionNo}</p>
-                      </td>
-                      {school.assessmentConfig.map((c) => (
-                        <td key={c.id} className="py-2.5 px-3 text-right">
+          {!isSubmissionLocked && draftRows.some((r) => publishedStudentIds.has(r.studentId)) && (
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                Students with a published term report card are individually locked against edits. Remaining students in this class can still be scored and saved.
+              </span>
+            </div>
+          )}
+
+          {Object.keys(scoreErrors).length > 0 && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
+              One or more highlighted scores exceed the component maximum score. Adjust highlighted fields before saving.
+            </div>
+          )}
+
+          {draftRows.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+              No active students are enrolled in this class arm yet. Enroll students in Student Register to enter scores.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-sm text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <tr>
+                    <th className="py-2.5 px-3">Student</th>
+                    {school.assessmentConfig.map((c) => (
+                      <th key={c.id} className="py-2.5 px-3 text-right whitespace-nowrap">
+                        {c.name} ({c.maxScore})
+                      </th>
+                    ))}
+                    <th className="py-2.5 px-3 text-right">Total (100)</th>
+                    <th className="py-2.5 px-3 text-center">Grade</th>
+                    <th className="py-2.5 px-3">Subject Remark / Comment</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {draftRows.map((row) => {
+                    const stu = students.find((s) => s.id === row.studentId);
+                    const isRowPublished = publishedStudentIds.has(row.studentId);
+                    const rowDisabled = isSubmissionLocked || isRowPublished;
+                    return (
+                      <tr key={row.studentId} className="hover:bg-slate-50/75 transition-colors">
+                        <td className="py-2.5 px-3">
+                          <p className="font-semibold text-slate-950">{stu?.fullName || row.studentId}</p>
+                          <p className="text-xs font-mono text-slate-500">
+                            {stu?.admissionNo}
+                            {isRowPublished && (
+                              <span className="ml-2 text-amber-700 font-sans font-semibold">
+                                · Published (Locked)
+                              </span>
+                            )}
+                          </p>
+                        </td>
+                        {school.assessmentConfig.map((c) => {
+                          const cellKey = `${row.studentId}::${c.id}`;
+                          const cellError = scoreErrors[cellKey];
+                          const valStr =
+                            scoreInputs[cellKey] ?? String(row.scores[c.id] ?? 0);
+                          return (
+                            <td key={c.id} className="py-2.5 px-3 text-right align-top">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                disabled={rowDisabled}
+                                value={valStr}
+                                onFocus={(e) => {
+                                  if (e.target.value === '0') {
+                                    e.target.select();
+                                  }
+                                }}
+                                onChange={(e) =>
+                                  handleScoreChange(row.studentId, c.id, e.target.value, c.maxScore)
+                                }
+                                onBlur={() => handleScoreBlur(row.studentId, c.id)}
+                                aria-label={`${stu?.fullName || row.studentId} ${c.name}`}
+                                className={`w-16 px-2 py-1 text-right font-mono text-sm border rounded-md disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 ${
+                                  cellError
+                                    ? 'border-red-500 bg-red-50 text-red-800 focus:ring-red-200'
+                                    : 'border-slate-300 focus:ring-[#0F4C46]/25 focus:border-[#0F4C46]'
+                                }`}
+                              />
+                              {cellError && (
+                                <p className="text-[10px] font-semibold text-red-700 mt-0.5 whitespace-nowrap">
+                                  {cellError}
+                                </p>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-950">
+                          {row.total}
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-mono text-xs font-bold text-[#0F4C46]">
+                          {lookupGrade(row.total)}
+                        </td>
+                        <td className="py-2.5 px-3">
                           <input
-                            type="number"
-                            min={0}
-                            max={c.maxScore}
-                            disabled={isSubmissionLocked}
-                            value={row.scores[c.id] ?? 0}
+                            disabled={rowDisabled}
+                            value={row.teacherComment}
                             onChange={(e) =>
-                              handleScoreChange(row.studentId, c.id, e.target.value, c.maxScore)
+                              setDraftRows((prev) =>
+                                prev.map((r) =>
+                                  r.studentId === row.studentId
+                                    ? { ...r, teacherComment: e.target.value }
+                                    : r
+                                )
+                              )
                             }
-                            className="w-16 px-2 py-1 text-right font-mono text-sm border border-slate-300 rounded-md disabled:bg-slate-100"
+                            placeholder={isRowPublished ? 'Locked after publication' : 'Optional subject comment'}
+                            className="w-full min-w-[180px] px-2.5 py-1 text-xs border border-slate-300 rounded-md disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F4C46]/25 focus:border-[#0F4C46]"
                           />
                         </td>
-                      ))}
-                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-950">
-                        {row.total}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs font-bold text-[#0F4C46]">
-                        {lookupGrade(row.total)}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <input
-                          disabled={isSubmissionLocked}
-                          value={row.teacherComment}
-                          onChange={(e) =>
-                            setDraftRows((prev) =>
-                              prev.map((r) =>
-                                r.studentId === row.studentId
-                                  ? { ...r, teacherComment: e.target.value }
-                                  : r
-                              )
-                            )
-                          }
-                          placeholder="Optional subject comment"
-                          className="w-full min-w-[180px] px-2.5 py-1 text-xs border border-slate-300 rounded-md disabled:bg-slate-100"
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-          {!isSubmissionLocked && draftRows.length > 0 && (
+          {!isSubmissionLocked &&
+            draftRows.length > 0 &&
+            draftRows.some((r) => !publishedStudentIds.has(r.studentId)) && (
             <div className="flex flex-wrap justify-end gap-3 pt-2">
               <button
-                disabled={busy}
+                disabled={busy || Object.keys(scoreErrors).length > 0}
                 onClick={() => handleSaveScores(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 cursor-pointer transition-colors duration-100"
               >
                 Save Draft
               </button>
               <button
-                disabled={busy}
+                disabled={busy || Object.keys(scoreErrors).length > 0}
                 onClick={() => handleSaveScores(true)}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg shadow-xs disabled:opacity-50 cursor-pointer transition-colors duration-100"
               >
                 <Send className="w-4 h-4" />
                 Submit to Management
@@ -2022,7 +2840,11 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
                 )}
                 {bulkPrintableCards.length > 0 && (
                   <button
-                    onClick={() => setBulkPrintOpen(true)}
+                    onClick={() => {
+                      setPreviewTemplate(resolvedSchoolTemplate);
+                      setPrintFeedback(null);
+                      setBulkPrintOpen(true);
+                    }}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
                   >
                     <Printer className="w-4 h-4" />
@@ -2120,6 +2942,8 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
                         <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                           <button
                             onClick={() => {
+                              setPreviewTemplate(resolvedSchoolTemplate);
+                              setPrintFeedback(null);
                               setPreviewCard(card);
                               setCommentEdit({
                                 classTeacherComment: card.classTeacherComment,
@@ -2170,8 +2994,8 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
 
       {/* Return Scores Modal */}
       {returnTargetId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-950">Return Scores for Correction</h3>
               <button
@@ -2208,8 +3032,8 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
 
       {/* Reopen Published Report Modal */}
       {reopenTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-fast">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl modal-panel-fast">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-950">Controlled Report Reopen</h3>
               <button
@@ -2254,28 +3078,112 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
 
       {/* Official Single Printable Report Card Preview Modal */}
       {previewCard && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-2xl print-sheet my-2 sm:my-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4 no-print">
-              <span className="text-xs font-mono text-slate-500">
-                Official Transcript Sheet · Version {previewCard.version} · {previewCard.status}
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print / Save PDF
-                </button>
-                <button
-                  onClick={() => setPreviewCard(null)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  Close
-                </button>
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-4 overflow-y-auto modal-backdrop-fast print-modal-overlay">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-2xl print-sheet my-2 sm:my-6 modal-panel-fast">
+            <div className="space-y-3 border-b border-slate-200 pb-4 no-print">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs font-mono text-slate-500">
+                  Official Transcript Sheet · Version {previewCard.version} · {previewCard.status}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const stuName =
+                        students.find((s) => s.id === previewCard.studentId)?.fullName ||
+                        previewCard.studentId;
+                      handleDownloadPdf(
+                        [previewCard],
+                        `${stuName}_Report_Card_v${previewCard.version}`,
+                        previewTemplate
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintSheet}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewCard(null);
+                      setPrintFeedback(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Close
+                  </button>
+                </div>
               </div>
+
+              {/* Template & Accent Switcher Strip */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 mr-1">
+                    <LayoutTemplate className="w-3.5 h-3.5 text-[#0F4C46]" />
+                    Template:
+                  </span>
+                  {REPORT_TEMPLATE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setPreviewTemplate((prev) => ({ ...prev, layout: preset.id as ReportTemplateLayout }))
+                      }
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                        previewTemplate.layout === preset.id
+                          ? 'bg-slate-950 text-white border-slate-950'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset.name.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500">Accent:</span>
+                  {(Object.keys(REPORT_ACCENT_PALETTES) as ReportTemplateAccent[]).map((accId) => (
+                    <button
+                      key={accId}
+                      type="button"
+                      title={REPORT_ACCENT_PALETTES[accId].label}
+                      onClick={() => setPreviewTemplate((prev) => ({ ...prev, accentColor: accId }))}
+                      className={`w-5 h-5 rounded-full ${REPORT_PALETTE_CLASSES[accId].swatchBg} flex items-center justify-center cursor-pointer ring-offset-1 ${
+                        previewTemplate.accentColor === accId ? 'ring-2 ring-slate-900' : 'opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      {previewTemplate.accentColor === accId && <Check className="w-3 h-3 text-white" />}
+                    </button>
+                  ))}
+                  {canManageSettings &&
+                    (previewTemplate.layout !== resolvedSchoolTemplate.layout ||
+                      previewTemplate.accentColor !== resolvedSchoolTemplate.accentColor) && (
+                      <button
+                        type="button"
+                        disabled={savingTemplate}
+                        onClick={handleSavePreviewTemplateDefault}
+                        className="px-2.5 py-1 text-[11px] font-semibold text-[#0F4C46] bg-[#0F4C46]/10 border border-[#0F4C46]/30 rounded-md hover:bg-[#0F4C46]/15 cursor-pointer"
+                      >
+                        {savingTemplate ? 'Saving...' : 'Set as School Default'}
+                      </button>
+                    )}
+                </div>
+              </div>
+
+              {printFeedback && (
+                <p className="text-xs text-[#0F4C46] bg-[#0F4C46]/8 border border-[#0F4C46]/20 rounded-lg px-3 py-2">
+                  {printFeedback}
+                </p>
+              )}
             </div>
 
             <PrintableCardSheet
@@ -2285,6 +3193,7 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
               schoolClass={classes.find((c) => c.id === previewCard.classId)}
               sessionName={sessions.find((s) => s.id === previewCard.sessionId)?.name}
               termName={terms.find((t) => t.id === previewCard.termId)?.name}
+              templateOverride={previewTemplate}
             />
 
             {previewCard.status !== 'Published' &&
@@ -2341,31 +3250,113 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
 
       {/* Bulk Print Entire Class Arm Modal */}
       {bulkPrintOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-4 sm:p-8 space-y-8 shadow-2xl print-sheet my-2 sm:my-6">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4 no-print">
-              <span className="text-xs font-mono text-slate-600">
-                Class Batch PDF · {classes.find((c) => c.id === genClassId)?.name} {genArm} ({bulkPrintableCards.length} students)
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print All ({bulkPrintableCards.length})
-                </button>
-                <button
-                  onClick={() => setBulkPrintOpen(false)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
-                >
-                  Close
-                </button>
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-4 overflow-y-auto modal-backdrop-fast print-modal-overlay">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-4 sm:p-8 space-y-8 shadow-2xl print-sheet my-2 sm:my-6 modal-panel-fast">
+            <div className="space-y-3 border-b border-slate-200 pb-4 no-print">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs font-mono text-slate-600">
+                  Class Batch PDF · {classes.find((c) => c.id === genClassId)?.name} {genArm} ({bulkPrintableCards.length} students)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clsName = classes.find((c) => c.id === genClassId)?.name || 'Class';
+                      handleDownloadPdf(
+                        bulkPrintableCards,
+                        `${clsName}_${genArm}_Report_Cards_Batch`,
+                        previewTemplate
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C46] hover:bg-[#0B3B36] rounded-lg cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download PDF ({bulkPrintableCards.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintSheet}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Print All ({bulkPrintableCards.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkPrintOpen(false);
+                      setPrintFeedback(null);
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
+
+              {/* Template & Accent Switcher Strip for Batch Export */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 mr-1">
+                    <LayoutTemplate className="w-3.5 h-3.5 text-[#0F4C46]" />
+                    Batch Template:
+                  </span>
+                  {REPORT_TEMPLATE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setPreviewTemplate((prev) => ({ ...prev, layout: preset.id as ReportTemplateLayout }))
+                      }
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                        previewTemplate.layout === preset.id
+                          ? 'bg-slate-950 text-white border-slate-950'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset.name.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500">Accent:</span>
+                  {(Object.keys(REPORT_ACCENT_PALETTES) as ReportTemplateAccent[]).map((accId) => (
+                    <button
+                      key={accId}
+                      type="button"
+                      title={REPORT_ACCENT_PALETTES[accId].label}
+                      onClick={() => setPreviewTemplate((prev) => ({ ...prev, accentColor: accId }))}
+                      className={`w-5 h-5 rounded-full ${REPORT_PALETTE_CLASSES[accId].swatchBg} flex items-center justify-center cursor-pointer ring-offset-1 ${
+                        previewTemplate.accentColor === accId ? 'ring-2 ring-slate-900' : 'opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      {previewTemplate.accentColor === accId && <Check className="w-3 h-3 text-white" />}
+                    </button>
+                  ))}
+                  {canManageSettings &&
+                    (previewTemplate.layout !== resolvedSchoolTemplate.layout ||
+                      previewTemplate.accentColor !== resolvedSchoolTemplate.accentColor) && (
+                      <button
+                        type="button"
+                        disabled={savingTemplate}
+                        onClick={handleSavePreviewTemplateDefault}
+                        className="px-2.5 py-1 text-[11px] font-semibold text-[#0F4C46] bg-[#0F4C46]/10 border border-[#0F4C46]/30 rounded-md hover:bg-[#0F4C46]/15 cursor-pointer"
+                      >
+                        {savingTemplate ? 'Saving...' : 'Set as School Default'}
+                      </button>
+                    )}
+                </div>
+              </div>
+
+              {printFeedback && (
+                <p className="text-xs text-[#0F4C46] bg-[#0F4C46]/8 border border-[#0F4C46]/20 rounded-lg px-3 py-2">
+                  {printFeedback}
+                </p>
+              )}
             </div>
 
             {bulkPrintableCards.map((card) => (
-              <div key={card.id} className="pb-8 border-b-2 border-dashed border-slate-200 last:border-b-0">
+              <div key={card.id} className="pb-8 border-b-2 border-dashed border-slate-200 last:border-b-0 print-break-after">
                 <PrintableCardSheet
                   card={card}
                   school={school}
@@ -2373,6 +3364,7 @@ export const ReportCardsView: React.FC<ReportCardsViewProps> = ({ token, data, o
                   schoolClass={classes.find((c) => c.id === card.classId)}
                   sessionName={sessions.find((s) => s.id === card.sessionId)?.name}
                   termName={terms.find((t) => t.id === card.termId)?.name}
+                  templateOverride={previewTemplate}
                 />
               </div>
             ))}
